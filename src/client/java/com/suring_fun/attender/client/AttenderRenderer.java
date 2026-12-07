@@ -82,7 +82,7 @@ public class AttenderRenderer extends EntityRenderer<AttenderMob, AttenderRender
         boolean fastBabyFlash = state.isSpawningBabies && (((int) state.ageInTicks) % 2 == 0);
         boolean flashWhite = normalFlash || fastBabyFlash;
 
-        if (state.isBaby) {
+        if (state.isSpawningBabies) {
             poseStack.translate(state.randx * 0.1f, state.randy * 0.1f, state.randz * 0.1f);
         }
 

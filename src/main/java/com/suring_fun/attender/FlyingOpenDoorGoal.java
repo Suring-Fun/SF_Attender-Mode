@@ -1,77 +1,42 @@
 package com.suring_fun.attender;
 
+import java.util.EnumSet;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.pathfinder.Node;
-import net.minecraft.world.level.pathfinder.Path;
 
 public class FlyingOpenDoorGoal extends Goal {
     private final AttenderMob mob;
-    private final boolean closeDoor;
-    private BlockPos doorPos;
-    private int forgetTime;
+    private int scanDelay = 0;
 
-    public FlyingOpenDoorGoal(AttenderMob mob, boolean closeDoor) {
+    public FlyingOpenDoorGoal(AttenderMob mob) {
         this.mob = mob;
-        this.closeDoor = closeDoor;
+        // Intentionally NO flags set so this runs concurrently while chasing!
+        this.setFlags(EnumSet.noneOf(Goal.Flag.class));
     }
 
     @Override
     public boolean canUse() {
-        if (!this.mob.horizontalCollision && this.mob.getNavigation().isDone()) {
+        if (this.mob.isSaddled() || this.mob.isDyingBrick()) {
             return false;
         }
-        Path path = this.mob.getNavigation().getPath();
-        if (path != null && !path.isDone()) {
-            for (int i = 0; i < Math.min(path.getNextNodeIndex() + 2, path.getNodeCount()); i++) {
-                Node node = path.getNode(i);
-                BlockPos pos = new BlockPos(node.x, node.y, node.z);
-                if (this.mob.distanceToSqr(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5) <= 2.25) {
-                    if (DoorBlock.isWoodenDoor(this.mob.level(), pos)) {
-                        this.doorPos = pos;
-                        return true;
-                    }
-                    if (DoorBlock.isWoodenDoor(this.mob.level(), pos.above())) {
-                        this.doorPos = pos.above();
-                        return true;
-                    }
-                }
-            }
+        if (--this.scanDelay > 0) {
+            return false;
         }
-        return false;
-    }
-
-    @Override
-    public boolean canContinueToUse() {
-        return this.closeDoor && this.forgetTime > 0 && this.doorPos != null;
+        this.scanDelay = 4; // Check every 4 ticks (0.2s) while chasing
+        return true;
     }
 
     @Override
     public void start() {
-        this.forgetTime = 20;
-        this.setDoorOpen(true);
+        BlockPos origin = this.mob.blockPosition();
+        for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-1, -1, -1), origin.offset(1, 1, 1))) {
+            DoorUtils.openIfBlocking(this.mob, this.mob.level(), pos);
+        }
     }
 
     @Override
-    public void stop() {
-        if (this.closeDoor) {
-            this.setDoorOpen(false);
-        }
-        this.doorPos = null;
-    }
-
-    @Override
-    public void tick() {
-        this.forgetTime--;
-    }
-
-    private void setDoorOpen(boolean open) {
-        if (this.doorPos == null) return;
-        BlockState state = this.mob.level().getBlockState(this.doorPos);
-        if (state.getBlock() instanceof DoorBlock door && DoorBlock.isWoodenDoor(state)) {
-            door.setOpen(this.mob, this.mob.level(), state, this.doorPos, open);
-        }
+    public boolean canContinueToUse() {
+        return false; // One-shot trigger per scan
     }
 }

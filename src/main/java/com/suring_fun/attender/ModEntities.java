@@ -27,7 +27,7 @@ public class ModEntities {
             BuiltInRegistries.ENTITY_TYPE,
             ATTENDER_KEY,
             EntityType.Builder.of(AttenderMob::new, MobCategory.MONSTER)
-                    .sized(0.98f, 0.98f)
+                    .sized(0.7f, 0.7f)
                     .build(ATTENDER_KEY));
     public static final ResourceKey<Biome> BLASTED_WASTES_KEY = ResourceKey.create(
             Registries.BIOME,
@@ -42,13 +42,8 @@ public class ModEntities {
                 Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                 (type, level, reason, pos, random) -> {
                     // Allow daytime spawning inside your custom Blasted Wastes biome
-                    if (level.getBiome(pos).is(BLASTED_WASTES_KEY)) {
-                        return level.getDifficulty() != Difficulty.PEACEFUL
-                                && Mob.checkMobSpawnRules(type, level, reason, pos, random);
-                    }
-                    // Everywhere else in the Overworld, require darkness (night / caves) like
                     // normal monsters
-                    return Monster.checkMonsterSpawnRules(type, level, reason, pos, random);
+                    return Monster.checkMonsterSpawnRules(type, level, reason, pos, random) || Mob.checkMobSpawnRules(type, level, reason, pos, random);
                 });
 
         BiomeModifications.addSpawn(

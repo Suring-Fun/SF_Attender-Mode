@@ -1,7 +1,7 @@
 {
-  "entity.sf_attender_mode.attender": "Attender",
-  "item.sf_attender_mode.attender_spawn_egg": "Attender Spawn Egg",
+  "entity.sf_attender_mode.attender": "Drone",
+  "item.sf_attender_mode.attender_spawn_egg": "Drone Spawn Egg",
   "item.sf_attender_mode.blasted_compass": "Blasted Compass",
-  "block.sf_attender_mode.attender_spawner": "Attender Spawner",
+  "block.sf_attender_mode.attender_spawner": "Drone Spawner",
   "biome.sf_attender_mode.blasted_wastes": "Blasted Wastes"
 }

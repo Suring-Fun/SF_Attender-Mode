@@ -37,6 +37,8 @@ public class AttenderRenderer extends EntityRenderer<AttenderMob, AttenderRender
         state.isSaddled = entity.isSaddled();
         state.yRot = entity.getYRot(partialTicks);
         state.xRot = entity.getXRot(partialTicks);
+        state.isSpawningBabies = entity.isSpawningBabies();
+        state.ageInTicks = entity.tickCount;
 
         this.blockModelResolver.update(
                 state.tntModel,
@@ -49,6 +51,11 @@ public class AttenderRenderer extends EntityRenderer<AttenderMob, AttenderRender
                     Blocks.CARPET.brown().defaultBlockState(),
                     TntRenderer.BLOCK_DISPLAY_CONTEXT);
         }
+
+        var rand = entity.getRandom();
+        state.randx = rand.nextFloat() * 2 - 1;
+        state.randy = rand.nextFloat() * 2 - 1;
+        state.randz = rand.nextFloat() * 2 - 1;
     }
 
     @Override
@@ -71,7 +78,14 @@ public class AttenderRenderer extends EntityRenderer<AttenderMob, AttenderRender
 
         // Flash white every 4 ticks when fusing or falling as a brick (faster flash
         // right before blast)
-        boolean flashWhite = state.swellTicks > 0 && ((state.swellTicks / 3) % 2 == 0);
+        boolean normalFlash = state.swellTicks > 0 && ((state.swellTicks / 3) % 2 == 0);
+        boolean fastBabyFlash = state.isSpawningBabies && (((int) state.ageInTicks) % 2 == 0);
+        boolean flashWhite = normalFlash || fastBabyFlash;
+
+        if (state.isBaby) {
+            poseStack.translate(state.randx * 0.1f, state.randy * 0.1f, state.randz * 0.1f);
+        }
+
         int overlay = flashWhite
                 ? OverlayTexture.pack(OverlayTexture.u(1.0f), 10)
                 : OverlayTexture.NO_OVERLAY;
@@ -96,7 +110,7 @@ public class AttenderRenderer extends EntityRenderer<AttenderMob, AttenderRender
                     state.outlineColor);
             poseStack.popPose();
         }
-        
+
         poseStack.popPose();
         super.submit(state, poseStack, collector, cameraState);
     }
@@ -112,6 +126,11 @@ public class AttenderRenderer extends EntityRenderer<AttenderMob, AttenderRender
 
         public float xRot;
         public float yRot;
+
+        public boolean isSpawningBabies;
+        public int ageInTicks;
+
+        public float randx, randy, randz;
     }
 
 }

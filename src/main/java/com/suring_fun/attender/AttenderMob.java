@@ -123,10 +123,18 @@ public class AttenderMob extends PathfinderMob implements Enemy {
             0.5, // +50% faster (use 0.35 for +35% or 1.0 for 2x speed)
             AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
 
+    // Inside AttenderMob.java
+    private int babyGrowTicks = 0;
+
     @Override
     public void setBaby(boolean baby) {
         this.getEntityData().set(DATA_BABY_ID, baby);
         this.refreshDimensions();
+        if (baby && this.babyGrowTicks <= 0) {
+            this.babyGrowTicks = 24000; // 20 minutes to grow into an adult
+        } else if (!baby) {
+            this.babyGrowTicks = 0;
+        }
 
         if (this.level() != null && !this.level().isClientSide()) {
             AttributeInstance flyingSpeed = this.getAttribute(Attributes.FLYING_SPEED);
@@ -236,6 +244,10 @@ public class AttenderMob extends PathfinderMob implements Enemy {
                         radius,
                         Level.ExplosionInteraction.MOB);
 
+                if (!this.isBaby() && serverLevel.getRandom().nextFloat() < 0.15f) {
+                    this.spawnBabyPair(serverLevel);
+                }
+
                 // Vanilla's built-in 100-tick memory automatically knows if a Player (or their
                 // arrow/pet) hurt it!
                 if (this.lastHurtByPlayerMemoryTime > 0) {
@@ -244,6 +256,24 @@ public class AttenderMob extends PathfinderMob implements Enemy {
                 }
             }
         }
+
+        if (this.level() instanceof ServerLevel serverLevel && !this.isBaby() && !this.isDyingBrick()) {
+            // Random timer for wild/tamed adults (only when not currently exploding)
+            if (this.getSwellTicks() == 0 && this.babyChargeTicks <= 0 && --this.nextAutoBirthCooldown <= 0) {
+                this.nextAutoBirthCooldown = 6000 + this.random.nextInt(6000);
+                this.startBabySpawningFlash();
+            }
+
+            if (this.babyChargeTicks > 0) {
+                this.babyChargeTicks--;
+                // Flash 2x faster than normal explosion fuse!
+                if (this.babyChargeTicks <= 0) {
+                    this.getEntityData().set(DATA_SPAWNING_BABIES, false);
+                    this.spawnBabyPair(serverLevel);
+                }
+            }
+        }
+
     }
 
     private static final EntityDataAccessor<Boolean> DATA_SADDLED = SynchedEntityData.defineId(
@@ -281,7 +311,7 @@ public class AttenderMob extends PathfinderMob implements Enemy {
         ItemStack stack = player.getItemInHand(hand);
 
         // 1. Equip Saddle -> Tame & calm the Attender!
-        if (!this.isSaddled() && !this.isBaby() && !this.isDyingBrick() && stack.is(Items.SADDLE)) {
+        if (!this.isSaddled() && !this.isDyingBrick() && stack.is(Items.SADDLE)) {
             if (!this.level().isClientSide()) {
                 this.setSaddled(true);
                 stack.consume(1, player);
@@ -295,6 +325,14 @@ public class AttenderMob extends PathfinderMob implements Enemy {
         if (this.isSaddled() && !this.isVehicle() && !player.isSecondaryUseActive()) {
             if (!this.level().isClientSide()) {
                 player.startRiding(this);
+            }
+            return InteractionResult.SUCCESS;
+        }
+
+        if (!this.isBaby() && !this.isDyingBrick() && this.babyChargeTicks <= 0 && stack.is(Items.GUNPOWDER)) {
+            if (!this.level().isClientSide()) {
+                stack.consume(1, player);
+                this.startBabySpawningFlash();
             }
             return InteractionResult.SUCCESS;
         }
@@ -319,35 +357,122 @@ public class AttenderMob extends PathfinderMob implements Enemy {
         this.yRotO = this.yBodyRot = this.yHeadRot = this.getYRot();
     }
 
+    float riddenImpulse = 0.0f;
+
     @Override
     protected Vec3 getRiddenInput(Player player, Vec3 travelVector) {
-        float forward = player.zza; // W / S
-        float strafe = player.xxa * 0.6f; // A / D
-        // Vertical velocity follows where the player is looking when pressing W, plus
-        // Space to climb
-        double vertical = 0.0;
-        if (forward > 0.0f) {
-            vertical = -Math.sin(Math.toRadians(player.getXRot())) * forward;
-        }
-        if (player.isJumping()) {
-            vertical += 0.6;
+        float forward = player.zza;
+        float strafe = player.xxa * 0.6f;
+        double vertical;
+        if (this.isBaby()) {
+            vertical = -0.09; // Constant downward sink under player's weight
+            if (player.isJumping()) {
+                // Starts strong (+0.28) and weakens as riddenImpulse builds up while holding
+                // Space
+                vertical += 0.28 / (1.0 + riddenImpulse);
+                riddenImpulse += 0.15f;
+            } else {
+                riddenImpulse = 0.0f;
+            }
+            return new Vec3(strafe * 0.7f, vertical, forward * 0.7f);
+        } else {
+
+            vertical = 0.0;
+            if (forward > 0.0f) {
+                vertical = -Math.sin(Math.toRadians(player.getXRot())) * forward;
+            }
+            if (player.isJumping()) {
+                vertical += 0.6;
+            }
         }
         return new Vec3(strafe, vertical, forward);
     }
 
     @Override
     public void travel(Vec3 travelVector) {
-        if (this.isAlive() && this.isVehicle() && this.getControllingPassenger() instanceof Player) {
-            float speed = (float) this.getAttributeValue(Attributes.FLYING_SPEED) * 0.35f;
+        if (this.isAlive() && this.isVehicle() && this.getControllingPassenger() instanceof Player rider) {
+            float multiplier = this.isBaby() ? 0.25f : 0.35f;
+            float speed = (float) this.getAttributeValue(Attributes.FLYING_SPEED) * multiplier;
             this.setSpeed(speed);
 
-            // Move freely in 3D without gravity pulling the rider down!
             this.moveRelative(speed, travelVector);
             this.move(net.minecraft.world.entity.MoverType.SELF, this.getDeltaMovement());
-            // Air drag so the Attender hovers smoothly when you release W/Space
-            this.setDeltaMovement(this.getDeltaMovement().scale(0.85));
+            this.setDeltaMovement(this.getDeltaMovement().scale(0.78));
+
+            // Squish/pop the baby Attender if the player's weight slams it into the ground!
+            if (this.isBaby() && this.onGround() && this.level() instanceof ServerLevel serverLevel) {
+                rider.stopRiding();
+                this.playSound(SoundEvents.SLIME_SQUISH, 1.2f, 1.4f);
+                this.discard();
+                serverLevel.explode(
+                        this,
+                        this.getX(),
+                        this.getY(),
+                        this.getZ(),
+                        1.5f, // Small baby blast radius (launches the player!)
+                        Level.ExplosionInteraction.MOB);
+            }
             return;
         }
         super.travel(travelVector);
     }
+
+    // Synced flag so the client flashes white during baby-spawning too
+    private static final EntityDataAccessor<Boolean> DATA_SPAWNING_BABIES = SynchedEntityData.defineId(
+            AttenderMob.class, EntityDataSerializers.BOOLEAN);
+
+    private int babyChargeTicks = 0;
+    private int nextAutoBirthCooldown = 6000 + this.random.nextInt(6000); // 5–10 minutes
+
+    public boolean isSpawningBabies() {
+        return this.getEntityData().get(DATA_SPAWNING_BABIES);
+    }
+
+    public void startBabySpawningFlash() {
+        if (!this.isBaby() && !this.isDyingBrick() && this.babyChargeTicks <= 0) {
+            this.babyChargeTicks = 40; // 2 seconds of rapid flashing
+            this.getEntityData().set(DATA_SPAWNING_BABIES, true);
+            this.playSound(SoundEvents.TNT_PRIMED, 0.8f, 1.6f); // Higher pitch fuse sound
+        }
+    }
+
+    private void spawnBabyPair(ServerLevel level) {
+        this.playSound(SoundEvents.CHICKEN_EGG, 1.0f, 0.8f);
+        for (int i = 0; i < 2; i++) {
+            AttenderMob baby = ModEntities.ATTENDER.create(level, EntitySpawnReason.BREEDING);
+            if (baby != null) {
+                baby.setBaby(true);
+                baby.setSaddled(this.isSaddled()); // Baby inherits calm state AND tiny saddle!
+                baby.snapTo(
+                        this.getX() + (this.random.nextDouble() - 0.5),
+                        this.getY() + 0.3,
+                        this.getZ() + (this.random.nextDouble() - 0.5),
+                        this.random.nextFloat() * 360.0f,
+                        0.0f);
+                level.addFreshEntity(baby);
+            }
+        }
+    }
+
+    @Override
+    public void addAdditionalSaveData(net.minecraft.world.level.storage.ValueOutput output) {
+        super.addAdditionalSaveData(output);
+        output.putBoolean("Saddled", this.isSaddled());
+        output.putBoolean("IsBaby", this.isBaby());
+        output.putInt("BabyGrowTicks", this.babyGrowTicks);
+    }
+
+    @Override
+    public void readAdditionalSaveData(net.minecraft.world.level.storage.ValueInput input) {
+        super.readAdditionalSaveData(input);
+        if (input.getBooleanOr("Saddled", false)) {
+            this.setSaddled(true);
+        }
+        int savedGrowTicks = input.getIntOr("BabyGrowTicks", 0);
+        if (input.getBooleanOr("IsBaby", false)) {
+            this.babyGrowTicks = savedGrowTicks > 0 ? savedGrowTicks : 24000;
+            this.setBaby(true);
+        }
+    }
+
 }

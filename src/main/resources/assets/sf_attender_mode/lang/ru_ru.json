@@ -1,7 +1,7 @@
 {
-  "entity.sf_attender_mode.attender": "Аттендер",
-  "item.sf_attender_mode.attender_spawn_egg": "Яйцо призыва аттендера",
+  "entity.sf_attender_mode.attender": "Трутень",
+  "item.sf_attender_mode.attender_spawn_egg": "Яйцо призыва трутня",
   "item.sf_attender_mode.blasted_compass": "Взрывной компас",
-  "block.sf_attender_mode.attender_spawner": "Рассадник аттендеров",
+  "block.sf_attender_mode.attender_spawner": "Рассадник трутней",
   "biome.sf_attender_mode.blasted_wastes": "Взорванные пустоши"
 }

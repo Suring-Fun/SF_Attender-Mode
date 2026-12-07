@@ -55,7 +55,7 @@ public class ModEntities {
                 BiomeSelectors.foundInOverworld(),
                 MobCategory.MONSTER,
                 ModEntities.ATTENDER,
-                25, // Balanced rarity in normal Overworld biomes
+                100, // (Vanilla Zombie/Creeper = 100, Enderman = 10)
                 1,
                 2);
     }

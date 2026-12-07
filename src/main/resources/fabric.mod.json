@@ -1,0 +1,42 @@
+{
+	"schemaVersion": 1,
+	"id": "sf_attender_mode",
+	"version": "${version}",
+	"name": "SF_Attender Mode",
+	"description": "This is an example description! Tell everyone what your mod is about!",
+	"authors": [
+		"Me!"
+	],
+	"contact": {
+		"homepage": "https://fabricmc.net/",
+		"sources": "https://github.com/FabricMC/fabric-example-mod"
+	},
+	"license": "CC0-1.0",
+	"icon": "assets/sf_attender_mode/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.suring_fun.attender.SF_AttenderMode"
+		],
+		"client": [
+			"com.suring_fun.attender.client.SF_AttenderModeClient"
+		],
+		"terrablender": [
+			"com.suring_fun.attender.AttenderTerraBlenderInit"
+		]
+	},
+	"mixins": [
+		"sf_attender-mode.mixins.json",
+		{
+			"config": "sf_attender-mode.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*",
+		"terrablender": "*"
+	}
+}

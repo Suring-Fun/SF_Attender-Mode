@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:simple_block",
+  "to_place": {
+    "type": "minecraft:weighted",
+    "entries": [
+      {
+        "weight": 60,
+        "data": "minecraft:redstone_block"
+      },
+      {
+        "weight": 25,
+        "data": "minecraft:gold_block"
+      },
+      {
+        "weight": 10,
+        "data": "minecraft:emerald_block"
+      },
+      {
+        "weight": 5,
+        "data": "minecraft:ancient_debris"
+      }
+    ]
+  }
+}

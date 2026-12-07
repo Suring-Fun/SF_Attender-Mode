@@ -1,0 +1,44 @@
+{
+  "has_precipitation": false,
+  "temperature": 1.2,
+  "downfall": 0.0,
+  "effects": {
+    "sky_color": 657938,
+    "fog_color": 328970,
+    "water_color": 1973808,
+    "water_fog_color": 328970,
+    "grass_color": 3158064,
+    "foliage_color": 2631720
+  },
+  "spawners": {
+    "monster": [
+      {
+        "type": "sf_attender_mode:attender",
+        "weight": 100,
+        "minCount": 2,
+        "maxCount": 4
+      }
+    ]
+  },
+  "spawn_costs": {},
+  "carvers": [
+    "minecraft:cave",
+    "minecraft:cave_extra_underground",
+    "minecraft:canyon"
+  ],
+  "features": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      "sf_attender_mode:attender_spawner",
+      "sf_attender_mode:blasted_treasures"
+    ]
+  ]
+}

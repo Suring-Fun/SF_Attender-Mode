@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "sf_attender_mode:item/attender_spawn_egg"
+  }
+}

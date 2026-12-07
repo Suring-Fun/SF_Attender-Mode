@@ -1,0 +1,14 @@
+{
+	"required": true,
+	"package": "com.suring_fun.attender.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"mixins": [
+		"MobAccessor"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

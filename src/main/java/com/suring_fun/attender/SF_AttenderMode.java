@@ -83,7 +83,7 @@ public class SF_AttenderMode implements ModInitializer {
 									AttenderMob.class,
 									false,
 									(target, lvl) -> target instanceof AttenderMob attender
-											&& !attender.isDyingBrick()));
+											&& !attender.isDyingBrick() && !attender.isSaddled()));
 
 				}
 

@@ -23,12 +23,12 @@ public class SwellAndExplodeGoal extends Goal {
     public boolean canUse() {
         LivingEntity currentTarget = this.mob.getTarget();
         // Ignite when within 3.5 blocks (3.5^2 = 12.25)
-        return this.swellTicks > 0 || (currentTarget != null && this.mob.distanceToSqr(currentTarget) < 12.25);
+        return (this.swellTicks > 0 || (currentTarget != null && this.mob.distanceToSqr(currentTarget) < 12.25)) && !this.mob.isSaddled();
     }
 
     @Override
     public boolean canContinueToUse() {
-        return this.swellTicks > 0 || (this.target != null && this.target.isAlive());
+        return this.swellTicks > 0 || (this.target != null && this.target.isAlive())  && !this.mob.isSaddled();
     }
 
     @Override

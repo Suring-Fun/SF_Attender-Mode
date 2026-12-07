@@ -5,7 +5,10 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.DifficultyInstance;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -32,9 +35,12 @@ import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.skeleton.Skeleton;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -102,6 +108,7 @@ public class AttenderMob extends PathfinderMob implements Enemy {
         builder.define(DATA_BABY_ID, false);
         builder.define(DATA_SWELL_TICKS, 0);
         builder.define(DATA_DYING_BRICK, false);
+        builder.define(DATA_SADDLED, false);
     }
 
     @Override
@@ -176,7 +183,6 @@ public class AttenderMob extends PathfinderMob implements Enemy {
     }
 
     // Inside AttenderMob.java
-    private boolean killedByPlayer = false;
 
     @Override
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
@@ -240,4 +246,108 @@ public class AttenderMob extends PathfinderMob implements Enemy {
         }
     }
 
+    private static final EntityDataAccessor<Boolean> DATA_SADDLED = SynchedEntityData.defineId(
+            AttenderMob.class, EntityDataSerializers.BOOLEAN);
+
+    public boolean isSaddled() {
+        return this.getEntityData().get(DATA_SADDLED);
+    }
+
+    public void setSaddled(boolean saddled) {
+        this.getEntityData().set(DATA_SADDLED, saddled);
+        if (saddled && !this.level().isClientSide()) {
+            // Calm the Attender completely: clear target, fuse, and aggressive/wandering
+            // goals!
+            this.setTarget(null);
+            this.setSwellTicks(0);
+            this.getNavigation().stop();
+            this.goalSelector.removeAllGoals(goal -> true);
+            this.targetSelector.removeAllGoals(goal -> true);
+
+            // Keep only calm looking around (no random flying/walking!)
+            this.goalSelector.addGoal(0, new FloatGoal(this));
+            this.goalSelector.addGoal(1, new LookAtPlayerGoal(this, Player.class, 8.0f));
+            this.goalSelector.addGoal(2, new RandomLookAroundGoal(this));
+        }
+    }
+
+    @Override
+    public boolean canBeLeashed() {
+        return !this.isDyingBrick();
+    }
+
+    @Override
+    protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+
+        // 1. Equip Saddle -> Tame & calm the Attender!
+        if (!this.isSaddled() && !this.isBaby() && !this.isDyingBrick() && stack.is(Items.SADDLE)) {
+            if (!this.level().isClientSide()) {
+                this.setSaddled(true);
+                stack.consume(1, player);
+                this.level().playSound(null, this, SoundEvents.HORSE_SADDLE, SoundSource.NEUTRAL, 1.0f, 1.0f);
+            }
+            return InteractionResult.SUCCESS;
+        }
+
+        // 2. Right-click a saddled Attender with an empty hand/non-saddle item -> Ride
+        // it!
+        if (this.isSaddled() && !this.isVehicle() && !player.isSecondaryUseActive()) {
+            if (!this.level().isClientSide()) {
+                player.startRiding(this);
+            }
+            return InteractionResult.SUCCESS;
+        }
+
+        return super.mobInteract(player, hand);
+    }
+
+    @Nullable
+    @Override
+    public LivingEntity getControllingPassenger() {
+        if (this.isSaddled() && this.getFirstPassenger() instanceof Player player) {
+            return player;
+        }
+        return null;
+    }
+
+    @Override
+    protected void tickRidden(Player player, Vec3 travelVector) {
+        super.tickRidden(player, travelVector);
+        // Sync the Attender's yaw and pitch smoothly to the rider's camera!
+        this.setRot(player.getYRot(), player.getXRot() * 0.5f);
+        this.yRotO = this.yBodyRot = this.yHeadRot = this.getYRot();
+    }
+
+    @Override
+    protected Vec3 getRiddenInput(Player player, Vec3 travelVector) {
+        float forward = player.zza; // W / S
+        float strafe = player.xxa * 0.6f; // A / D
+        // Vertical velocity follows where the player is looking when pressing W, plus
+        // Space to climb
+        double vertical = 0.0;
+        if (forward > 0.0f) {
+            vertical = -Math.sin(Math.toRadians(player.getXRot())) * forward;
+        }
+        if (player.isJumping()) {
+            vertical += 0.6;
+        }
+        return new Vec3(strafe, vertical, forward);
+    }
+
+    @Override
+    public void travel(Vec3 travelVector) {
+        if (this.isAlive() && this.isVehicle() && this.getControllingPassenger() instanceof Player) {
+            float speed = (float) this.getAttributeValue(Attributes.FLYING_SPEED) * 0.35f;
+            this.setSpeed(speed);
+
+            // Move freely in 3D without gravity pulling the rider down!
+            this.moveRelative(speed, travelVector);
+            this.move(net.minecraft.world.entity.MoverType.SELF, this.getDeltaMovement());
+            // Air drag so the Attender hovers smoothly when you release W/Space
+            this.setDeltaMovement(this.getDeltaMovement().scale(0.85));
+            return;
+        }
+        super.travel(travelVector);
+    }
 }

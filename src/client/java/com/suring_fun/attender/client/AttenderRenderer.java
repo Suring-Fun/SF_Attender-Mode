@@ -34,12 +34,21 @@ public class AttenderRenderer extends EntityRenderer<AttenderMob, AttenderRender
         state.isBaby = entity.isBaby();
         state.swellTicks = entity.getSwellTicks();
         state.isDyingBrick = entity.isDyingBrick();
+        state.isSaddled = entity.isSaddled();
         state.yRot = entity.getYRot(partialTicks);
         state.xRot = entity.getXRot(partialTicks);
+
         this.blockModelResolver.update(
                 state.tntModel,
                 Blocks.TNT.defaultBlockState(),
                 TntRenderer.BLOCK_DISPLAY_CONTEXT);
+
+        if (state.isSaddled) {
+            this.blockModelResolver.update(
+                    state.saddleModel,
+                    Blocks.CARPET.brown().defaultBlockState(),
+                    TntRenderer.BLOCK_DISPLAY_CONTEXT);
+        }
     }
 
     @Override
@@ -73,12 +82,30 @@ public class AttenderRenderer extends EntityRenderer<AttenderMob, AttenderRender
                 state.lightCoords,
                 overlay,
                 state.outlineColor);
+
+        if (state.isSaddled) {
+            poseStack.pushPose();
+            // Place centered on top of the 1x1x1 TNT cube and scale to 70% width/length
+            poseStack.translate(0.15, 0.98, 0.15);
+            poseStack.scale(0.7f, 0.8f, 0.7f);
+            state.saddleModel.submit(
+                    poseStack,
+                    collector,
+                    state.lightCoords,
+                    OverlayTexture.NO_OVERLAY,
+                    state.outlineColor);
+            poseStack.popPose();
+        }
+        
         poseStack.popPose();
         super.submit(state, poseStack, collector, cameraState);
     }
 
     public static class AttenderRenderState extends EntityRenderState {
         public final BlockModelRenderState tntModel = new BlockModelRenderState();
+        public final BlockModelRenderState saddleModel = new BlockModelRenderState();
+
+        public boolean isSaddled;
         public boolean isBaby;
         public int swellTicks;
         public boolean isDyingBrick;

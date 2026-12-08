@@ -41,7 +41,6 @@ public class SF_AttenderMode implements ModInitializer {
 		ModBlocks.register();
 		ModEntities.register();
 		ModItems.register();
-		LOGGER.info("Attender mob is registered!");
 
 		ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
 			if (entity instanceof PathfinderMob mob) {
@@ -107,6 +106,8 @@ public class SF_AttenderMode implements ModInitializer {
 				tableBuilder.pool(pool.build());
 			}
 		});
+
+		BlastedWastesRegenHandler.register();
 
 		LOGGER.info("DONE!");
 	}

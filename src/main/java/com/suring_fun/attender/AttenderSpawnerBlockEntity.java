@@ -59,9 +59,12 @@ public class AttenderSpawnerBlockEntity extends BlockEntity {
 
             float roll = serverLevel.getRandom().nextFloat();
             Mob mob;
-            if (roll < 0.87f) {
+            if (roll < 0.3f) {
+                mob = ModEntities.NETHER_ATTENDER.create(serverLevel, EntitySpawnReason.SPAWNER);
+            }
+            else if (roll < 0.725f) {
                 mob = ModEntities.ATTENDER.create(serverLevel, EntitySpawnReason.SPAWNER);
-            } else if (roll < 0.99f) {
+            } else if (roll < 0.9f) {
                 mob = EntityTypes.SKELETON.create(serverLevel, EntitySpawnReason.SPAWNER);
             } else {
                 mob = EntityTypes.ENDERMAN.create(serverLevel, EntitySpawnReason.SPAWNER);

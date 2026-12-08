@@ -85,7 +85,7 @@ public class ModEntities {
                 registerAttender(ATTENDER);
                 registerAttender(NETHER_ATTENDER);
                 registerAttender(END_ATTENDER);
-                
+
                 FabricDefaultAttributeRegistry.register(WATER_ATTENDER, AttenderMob.createAttributes());
                 SpawnPlacements.register(
                                 WATER_ATTENDER,
@@ -119,7 +119,7 @@ public class ModEntities {
                                 2);
 
                 BiomeModifications.addSpawn(
-                                BiomeSelectors.tag(net.minecraft.tags.BiomeTags.IS_OCEAN).or(BiomeSelectors.tag(net.minecraft.tags.BiomeTags.IS_RIVER)),
+                                BiomeSelectors.foundInOverworld(),
                                 MobCategory.MONSTER,
                                 WATER_ATTENDER,
                                 80,

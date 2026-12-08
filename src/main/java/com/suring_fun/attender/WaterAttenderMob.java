@@ -165,4 +165,10 @@ public class WaterAttenderMob extends AttenderMob {
     public boolean canBreatheUnderwater() {
         return true;
     }
+
+    @Override
+    public boolean checkSpawnObstruction(net.minecraft.world.level.LevelReader level) {
+        return level.isUnobstructed(this);
+    }
+
 }

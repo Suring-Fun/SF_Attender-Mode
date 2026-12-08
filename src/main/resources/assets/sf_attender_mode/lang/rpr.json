@@ -1,7 +1,13 @@
 {
   "entity.sf_attender_mode.attender": "Смертникъ",
+  "entity.sf_attender_mode.nether_attender": "Адскій смертникъ",
+  "entity.sf_attender_mode.end_attender": "Крайній смертникъ",
   "item.sf_attender_mode.attender_spawn_egg": "Яйцо призыва смертника",
+  "item.sf_attender_mode.nether_attender_spawn_egg": "Яйцо призыва адскаго смертника",
+  "item.sf_attender_mode.end_attender_spawn_egg": "Яйцо призыва крайняго смертника",
   "item.sf_attender_mode.blasted_compass": "Взрывной компасъ",
   "block.sf_attender_mode.attender_spawner": "Рассадникъ смертниковъ",
-  "biome.sf_attender_mode.blasted_wastes": "Взорванныя пустоши"
+  "biome.sf_attender_mode.blasted_wastes": "Взорванныя пустоши",
+  "entity.sf_attender_mode.water_attender": "Морской смертникъ",
+  "item.sf_attender_mode.water_attender_spawn_egg": "Яйцо призыва морскаго смертника"
 }

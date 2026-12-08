@@ -1,7 +1,13 @@
 {
   "entity.sf_attender_mode.attender": "Трутень",
+  "entity.sf_attender_mode.nether_attender": "Незерский трутень",
+  "entity.sf_attender_mode.end_attender": "Эндер-трутень",
   "item.sf_attender_mode.attender_spawn_egg": "Яйцо призыва трутня",
+  "item.sf_attender_mode.nether_attender_spawn_egg": "Яйцо призыва незерского трутня",
+  "item.sf_attender_mode.end_attender_spawn_egg": "Яйцо призыва эндер-трутня",
   "item.sf_attender_mode.blasted_compass": "Взрывной компас",
   "block.sf_attender_mode.attender_spawner": "Рассадник трутней",
-  "biome.sf_attender_mode.blasted_wastes": "Взорванные пустоши"
+  "biome.sf_attender_mode.blasted_wastes": "Взорванные пустоши",
+  "entity.sf_attender_mode.water_attender": "Морской трутень",
+  "item.sf_attender_mode.water_attender_spawn_egg": "Яйцо призыва морского трутня"
 }

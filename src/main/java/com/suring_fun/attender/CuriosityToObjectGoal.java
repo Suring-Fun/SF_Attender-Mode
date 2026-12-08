@@ -11,10 +11,11 @@ import java.util.function.BiPredicate;
 
 public class CuriosityToObjectGoal extends Goal {
     /**
-     * Default predicate: matches any wooden/hand-openable door currently blocking an entrance.
+     * Default predicate: matches any wooden/hand-openable door currently blocking
+     * an entrance.
      */
-    public static final BiPredicate<Level, BlockPos> DOOR_PREDICATE =
-            (level, pos) -> DoorUtils.isDoorBlockingEntrance(level, pos, level.getBlockState(pos));
+    public static final BiPredicate<Level, BlockPos> DOOR_PREDICATE = (level, pos) -> DoorUtils
+            .isDoorBlockingEntrance(level, pos, level.getBlockState(pos));
 
     private final AttenderMob mob;
     private final BiPredicate<Level, BlockPos> objectPredicate;
@@ -28,6 +29,10 @@ public class CuriosityToObjectGoal extends Goal {
 
     public CuriosityToObjectGoal(AttenderMob mob, BiPredicate<Level, BlockPos> objectPredicate) {
         this(mob, objectPredicate, 24, 8, false);
+    }
+
+    public CuriosityToObjectGoal(AttenderMob mob, BiPredicate<Level, BlockPos> objectPredicate, boolean interruptable) {
+        this(mob, objectPredicate, 24, 8, interruptable);
     }
 
     public CuriosityToObjectGoal(
@@ -59,7 +64,8 @@ public class CuriosityToObjectGoal extends Goal {
             return false;
         }
 
-        // Sample 2 random blocks per tick inside the visibility box (O(1) cost, no cooldown needed!)
+        // Sample 2 random blocks per tick inside the visibility box (O(1) cost, no
+        // cooldown needed!)
         Level level = this.mob.level();
         RandomSource random = this.mob.getRandom();
         BlockPos origin = this.mob.blockPosition();
@@ -68,12 +74,15 @@ public class CuriosityToObjectGoal extends Goal {
             BlockPos candidate = origin.offset(
                     random.nextIntBetweenInclusive(-this.horizontalRange, this.horizontalRange),
                     random.nextIntBetweenInclusive(-this.verticalRange, this.verticalRange),
-                    random.nextIntBetweenInclusive(-this.horizontalRange, this.horizontalRange)
-            );
+                    random.nextIntBetweenInclusive(-this.horizontalRange, this.horizontalRange));
             if (level.isLoaded(candidate) && this.objectPredicate.test(level, candidate)) {
-                this.targetPos = candidate.immutable();
-                this.inspectTicks = 80; // Spend up to 4 seconds flying to & inspecting the object
-                return true;
+                var path = this.mob.getNavigation().createPath(candidate, 1);
+                if (path != null && path.canReach()) {
+                    this.targetPos = candidate.immutable();
+                    this.inspectTicks = 120;
+                    return true;
+                }
+
             }
         }
         return false;
@@ -87,7 +96,8 @@ public class CuriosityToObjectGoal extends Goal {
                 || this.inspectTicks <= 0) {
             return false;
         }
-        // Stop automatically if the object no longer matches (e.g., FlyingOpenDoorGoal opened the door)
+        // Stop automatically if the object no longer matches (e.g., FlyingOpenDoorGoal
+        // opened the door)
         return this.objectPredicate.test(this.mob.level(), this.targetPos);
     }
 
@@ -98,7 +108,8 @@ public class CuriosityToObjectGoal extends Goal {
 
     @Override
     public void tick() {
-        if (this.targetPos == null) return;
+        if (this.targetPos == null)
+            return;
         this.inspectTicks--;
 
         double x = this.targetPos.getX() + 0.5;
@@ -111,13 +122,19 @@ public class CuriosityToObjectGoal extends Goal {
         }
     }
 
+    private double modifier = 1.1;
+
+    public CuriosityToObjectGoal setModifier(double modifier) {
+        this.modifier = modifier;
+        return this;
+    }
+
     private void moveToTarget() {
         this.mob.getNavigation().moveTo(
                 this.targetPos.getX() + 0.5,
                 this.targetPos.getY() + 0.5,
                 this.targetPos.getZ() + 0.5,
-                1.1
-        );
+                modifier);
     }
 
     @Override

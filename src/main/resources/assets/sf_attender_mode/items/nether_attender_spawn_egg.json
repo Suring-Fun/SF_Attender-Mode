@@ -1,0 +1,6 @@
+{
+  "model": {
+      "type": "minecraft:model",
+      "model": "sf_attender_mode:item/attender_spawn_egg"
+  }
+}

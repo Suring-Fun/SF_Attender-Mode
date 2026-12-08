@@ -27,6 +27,7 @@ import net.minecraft.world.entity.ai.control.FlyingMoveControl;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomFlyingGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
@@ -37,10 +38,14 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.function.BiPredicate;
+
 import org.jetbrains.annotations.Nullable;
 
 public class AttenderMob extends PathfinderMob implements Enemy {
@@ -98,20 +103,44 @@ public class AttenderMob extends PathfinderMob implements Enemy {
             this.applyCalmGoals();
             return;
         }
-        this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new SwellAndExplodeGoal(this));
         this.goalSelector.addGoal(1, new FlyingOpenDoorGoal(this));
-        this.goalSelector.addGoal(2, new CuriosityToObjectGoal(this, CuriosityToObjectGoal.DOOR_PREDICATE));
-        this.goalSelector.addGoal(3, new FlyToTargetGoal(this, 1.3));
-        this.goalSelector.addGoal(4, new WaterAvoidingRandomFlyingGoal(this, 1.0));
-        this.goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8.0f));
-        this.goalSelector.addGoal(6, new RandomLookAroundGoal(this));
+        this.addCuriosityGoals();
+        this.goalSelector.addGoal(3, new FlyToTargetGoal(this, getChaseSpeedModifier()));
+        this.addWanderingGoal();
+        this.goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8.0f));
+        this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
 
         this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(
                 this,
                 LivingEntity.class,
                 false,
                 (target, level) -> !(target instanceof AttenderMob)));
+    }
+
+    protected double getChaseSpeedModifier() {
+        return 1.3;
+    }
+
+    public static final BiPredicate<Level, BlockPos> REDSTONE_FOOD_PREDICATE = (level, pos) -> {
+        BlockState s = level.getBlockState(pos);
+        return s.is(Blocks.REDSTONE_BLOCK) || s.is(Blocks.REDSTONE_ORE) || s.is(Blocks.DEEPSLATE_REDSTONE_ORE)
+                || s.is(Blocks.TNT);
+    };
+
+    protected void addCuriosityGoals() {
+        this.goalSelector.addGoal(2, new CuriosityToObjectGoal(this, CuriosityToObjectGoal.DOOR_PREDICATE));
+        this.goalSelector.addGoal(2, new CuriosityToObjectGoal(this, REDSTONE_FOOD_PREDICATE));
+        this.goalSelector.addGoal(1, new ConsumeBlockToMultiplyGoal(this, REDSTONE_FOOD_PREDICATE));
+    }
+
+    protected boolean canFlyInAir() {
+        return true;
+    }
+
+    protected void addWanderingGoal() {
+        this.goalSelector.addGoal(4, new FloatGoal(this));
+        this.goalSelector.addGoal(5, new RandomAirAndWaterFlyingGoal(this, 1.0));
     }
 
     protected void applyCalmGoals() {
@@ -121,9 +150,12 @@ public class AttenderMob extends PathfinderMob implements Enemy {
         this.goalSelector.removeAllGoals(goal -> true);
         this.targetSelector.removeAllGoals(goal -> true);
 
-        this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new LookAtPlayerGoal(this, Player.class, 8.0f));
         this.goalSelector.addGoal(2, new RandomLookAroundGoal(this));
+    }
+
+    protected void addWanderingCalmGoal() {
+        this.goalSelector.addGoal(0, new FloatGoal(this));
     }
 
     @Override
@@ -154,8 +186,22 @@ public class AttenderMob extends PathfinderMob implements Enemy {
 
     protected void awardKillLoot(ServerLevel level, boolean wasBaby) {
         if (this.lastHurtByPlayerMemoryTime > 0) {
+            // 1. Base XP awarded by ALL Drone variants (Overworld, Nether, End, Water)
             int xpAmount = wasBaby ? 12 : 5;
             ExperienceOrb.award(level, this.position(), xpAmount);
+
+            // 2. Overworld Drone item drops: Gunpowder & Redstone Dust
+            int gunpowder = wasBaby ? 1 : 1 + level.getRandom().nextInt(3); // 1–3 Gunpowder
+            level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(
+                    level, this.getX(), this.getY(), this.getZ(),
+                    new ItemStack(Items.GUNPOWDER, gunpowder)));
+
+            if (!wasBaby || level.getRandom().nextFloat() < 0.5f) {
+                int redstone = wasBaby ? 1 : 1 + level.getRandom().nextInt(3); // 1–3 Redstone
+                level.addFreshEntity(new net.minecraft.world.entity.item.ItemEntity(
+                        level, this.getX(), this.getY(), this.getZ(),
+                        new ItemStack(Items.REDSTONE, redstone)));
+            }
         }
     }
 
@@ -286,7 +332,6 @@ public class AttenderMob extends PathfinderMob implements Enemy {
             this.setTarget(null);
             this.getNavigation().stop();
             this.goalSelector.removeAllGoals(goal -> true);
-            this.setNoGravity(false);
             this.playSound(SoundEvents.TNT_PRIMED, 1.0f, 1.0f);
             return true;
         }
@@ -296,11 +341,21 @@ public class AttenderMob extends PathfinderMob implements Enemy {
     @Override
     public void tick() {
         super.tick();
+
+        // Controll the gravity.
+        boolean hasBuoyancy = !isDyingBrick() && (this.canFlyInAir() || this.isInWater());
+        this.setNoGravity(hasBuoyancy);
+
         // Keep unmounted saddled adults and babies hovering calmly instead of falling
         if (this.isSaddled() && !this.isDyingBrick()) {
-            this.setNoGravity(true);
             if (!this.isVehicle()) {
-                this.setDeltaMovement(this.getDeltaMovement().scale(0.8));
+                if (hasBuoyancy) {
+                    this.setDeltaMovement(this.getDeltaMovement().scale(0.8));
+                } else {
+                    // Saddled WaterAttenderMob out of water sinks back down instead of floating in
+                    // air!
+                    this.setDeltaMovement(this.getDeltaMovement().add(0.0, -0.05, 0.0));
+                }
             }
         }
         if (!(this.level() instanceof ServerLevel serverLevel)) {
@@ -422,32 +477,55 @@ public class AttenderMob extends PathfinderMob implements Enemy {
     protected Vec3 getRiddenInput(Player player, Vec3 travelVector) {
         float forward = player.zza;
         float strafe = player.xxa * 0.6f;
-        if (this.isBaby()) {
-            double vertical = -0.09;
-            if (player.isJumping()) {
-                vertical += 0.28 / (1.0 + this.riddenImpulse);
-                this.riddenImpulse += 0.15f;
-            } else {
-                this.riddenImpulse = 0.0f;
-            }
-            return new Vec3(strafe * 0.7f, vertical, forward * 0.7f);
-        }
+
         double vertical = 0.0;
-        if (forward > 0.0f) {
+        if (!this.isBaby() && forward > 0.0f) {
             vertical = -Math.sin(Math.toRadians(player.getXRot())) * forward;
         }
         if (player.isJumping()) {
             vertical += 0.6;
+        }
+        if (!this.isBaby() && player.isSprinting()) {
+            vertical -= 0.5;
         }
         return new Vec3(strafe, vertical, forward);
     }
 
     @Override
     public void travel(Vec3 travelVector) {
-        if (this.isAlive() && this.isVehicle() && this.getControllingPassenger() instanceof Player) {
+        if (this.isAlive() && this.isVehicle() && this.getControllingPassenger() instanceof Player player) {
             float speed = (float) this.getAttributeValue(Attributes.FLYING_SPEED) * this.getRiddenSpeedMultiplier();
             this.setSpeed(speed);
-            this.moveRelative(speed, travelVector);
+
+            double thrustX = travelVector.x;
+            double thrustY = travelVector.y;
+            double thrustZ = travelVector.z;
+
+            if (this.isBaby()) {
+                // Baby fatigue physics: Space lift decays while held and recovers when released
+                if (player.isJumping()) {
+                    thrustY = 0.28 / (1.0 + this.riddenImpulse);
+                    this.riddenImpulse += 0.15f;
+                } else {
+                    thrustY = 0.0;
+                    this.riddenImpulse = Math.max(0.0f, this.riddenImpulse - 0.08f);
+                }
+            } else if (!this.canFlyInAir() && !this.isInWater() && thrustY > 0.0) {
+                // Sea Drones cannot climb into the air above water
+                thrustY = 0.0;
+            }
+
+            this.moveRelative(speed, new Vec3(thrustX, thrustY, thrustZ));
+
+            // Gravity / rider-weight forces
+            Vec3 motion = this.getDeltaMovement();
+            if (this.isBaby()) {
+                motion = motion.add(0.0, -0.025, 0.0);
+            } else if (!this.canFlyInAir() && !this.isInWater()) {
+                motion = motion.add(0.0, -0.06, 0.0);
+            }
+
+            this.setDeltaMovement(motion);
             this.move(MoverType.SELF, this.getDeltaMovement());
             this.setDeltaMovement(this.getDeltaMovement().scale(0.78));
             return;

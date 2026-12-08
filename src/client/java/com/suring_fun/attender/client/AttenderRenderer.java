@@ -13,14 +13,17 @@ import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 
-public class AttenderRenderer extends EntityRenderer<AttenderMob, AttenderRenderer.AttenderRenderState> {
+public class AttenderRenderer<T extends AttenderMob> extends EntityRenderer<T, AttenderRenderer.AttenderRenderState> {
     private final BlockModelResolver blockModelResolver;
+    private final BlockState bodyBlockState;
 
-    public AttenderRenderer(EntityRendererProvider.Context context) {
+    public AttenderRenderer(EntityRendererProvider.Context context, BlockState bodyBlockState) {
         super(context);
         this.shadowRadius = 0.5f;
         this.blockModelResolver = context.getBlockModelResolver();
+        this.bodyBlockState = bodyBlockState;
     }
 
     @Override
@@ -29,7 +32,7 @@ public class AttenderRenderer extends EntityRenderer<AttenderMob, AttenderRender
     }
 
     @Override
-    public void extractRenderState(AttenderMob entity, AttenderRenderState state, float partialTicks) {
+    public void extractRenderState(T entity, AttenderRenderState state, float partialTicks) {
         super.extractRenderState(entity, state, partialTicks);
         state.isBaby = entity.isBaby();
         state.swellTicks = entity.getSwellTicks();
@@ -42,7 +45,7 @@ public class AttenderRenderer extends EntityRenderer<AttenderMob, AttenderRender
 
         this.blockModelResolver.update(
                 state.tntModel,
-                Blocks.TNT.defaultBlockState(),
+                this.bodyBlockState,
                 TntRenderer.BLOCK_DISPLAY_CONTEXT);
 
         if (state.isSaddled) {
@@ -69,15 +72,11 @@ public class AttenderRenderer extends EntityRenderer<AttenderMob, AttenderRender
             this.shadowRadius = 0.5f;
         }
 
-        // Move pivot to center of the block (0, 0.5, 0), apply Yaw (Y) then Pitch (X),
-        // then offset block origin
         poseStack.translate(0.0, 0.5, 0.0);
         poseStack.rotate(Axis.YP.rotationDegrees(-state.yRot));
         poseStack.rotate(Axis.XP.rotationDegrees(state.xRot));
         poseStack.translate(-0.5, -0.5, -0.5);
 
-        // Flash white every 4 ticks when fusing or falling as a brick (faster flash
-        // right before blast)
         boolean normalFlash = state.swellTicks > 0 && ((state.swellTicks / 3) % 2 == 0);
         boolean fastBabyFlash = state.isSpawningBabies && (((int) state.ageInTicks) % 2 == 0);
         boolean flashWhite = normalFlash || fastBabyFlash;
@@ -99,7 +98,6 @@ public class AttenderRenderer extends EntityRenderer<AttenderMob, AttenderRender
 
         if (state.isSaddled) {
             poseStack.pushPose();
-            // Place centered on top of the 1x1x1 TNT cube and scale to 70% width/length
             poseStack.translate(0.15, 0.98, 0.15);
             poseStack.scale(0.7f, 0.8f, 0.7f);
             state.saddleModel.submit(
@@ -132,5 +130,4 @@ public class AttenderRenderer extends EntityRenderer<AttenderMob, AttenderRender
 
         public float randx, randy, randz;
     }
-
 }

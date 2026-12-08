@@ -1,7 +1,13 @@
 {
   "entity.sf_attender_mode.attender": "Drone",
+  "entity.sf_attender_mode.nether_attender": "Nether Drone",
+  "entity.sf_attender_mode.end_attender": "End Drone",
   "item.sf_attender_mode.attender_spawn_egg": "Drone Spawn Egg",
+  "item.sf_attender_mode.nether_attender_spawn_egg": "Nether Drone Spawn Egg",
+  "item.sf_attender_mode.end_attender_spawn_egg": "End Drone Spawn Egg",
   "item.sf_attender_mode.blasted_compass": "Blasted Compass",
   "block.sf_attender_mode.attender_spawner": "Drone Spawner",
-  "biome.sf_attender_mode.blasted_wastes": "Blasted Wastes"
+  "biome.sf_attender_mode.blasted_wastes": "Blasted Wastes",
+  "entity.sf_attender_mode.water_attender": "Sea Drone",
+  "item.sf_attender_mode.water_attender_spawn_egg": "Sea Drone Spawn Egg"
 }

@@ -42,6 +42,7 @@ public class AttenderRenderer<T extends AttenderMob> extends EntityRenderer<T, A
         state.xRot = entity.getXRot(partialTicks);
         state.isSpawningBabies = entity.isSpawningBabies();
         state.ageInTicks = entity.tickCount;
+        state.isHurt = entity.hurtTime > 0;
 
         this.blockModelResolver.update(
                 state.tntModel,
@@ -85,9 +86,9 @@ public class AttenderRenderer<T extends AttenderMob> extends EntityRenderer<T, A
             poseStack.translate(state.randx * 0.1f, state.randy * 0.1f, state.randz * 0.1f);
         }
 
-        int overlay = flashWhite
-                ? OverlayTexture.pack(OverlayTexture.u(1.0f), 10)
-                : OverlayTexture.NO_OVERLAY;
+        int overlay = OverlayTexture.pack(
+                OverlayTexture.u(flashWhite ? 1.0f : 0.0f),
+                OverlayTexture.v(state.isHurt));
 
         state.tntModel.submit(
                 poseStack,
@@ -121,6 +122,7 @@ public class AttenderRenderer<T extends AttenderMob> extends EntityRenderer<T, A
         public boolean isBaby;
         public int swellTicks;
         public boolean isDyingBrick;
+        public boolean isHurt;
 
         public float xRot;
         public float yRot;

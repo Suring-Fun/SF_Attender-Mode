@@ -34,13 +34,6 @@ public class EndAttenderMob extends AttenderMob {
     }
 
     @Override
-    protected void registerGoals() {
-        super.registerGoals();
-        if (!this.isSaddled()) {
-            this.goalSelector.addGoal(2, new CuriosityToObjectGoal(this, END_OBJECT_PREDICATE, false));
-        }
-    }
-    @Override
     protected void addCuriosityGoals() {
         this.goalSelector.addGoal(2, new CuriosityToObjectGoal(this, CuriosityToObjectGoal.DOOR_PREDICATE));
         this.goalSelector.addGoal(2, new CuriosityToObjectGoal(this, END_OBJECT_PREDICATE));

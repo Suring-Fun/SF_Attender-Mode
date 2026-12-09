@@ -3,8 +3,6 @@ package com.suring_fun.attender;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -35,15 +33,6 @@ public class NetherAttenderMob extends AttenderMob {
         this.goalSelector.addGoal(2, new CuriosityToObjectGoal(this, CuriosityToObjectGoal.DOOR_PREDICATE));
         this.goalSelector.addGoal(2, new CuriosityToObjectGoal(this, GOLD_PREDICATE));
         this.goalSelector.addGoal(1, new ConsumeBlockToMultiplyGoal(this, GOLD_PREDICATE));
-    }
-
-    @Override
-    protected void registerGoals() {
-        super.registerGoals();
-        if (!this.isSaddled()) {
-            // Curious about Gold blocks (priority 2, same as door curiosity)
-            this.goalSelector.addGoal(2, new CuriosityToObjectGoal(this, GOLD_PREDICATE, false));
-        }
     }
 
     @Override
@@ -82,24 +71,10 @@ public class NetherAttenderMob extends AttenderMob {
 
     @Override
     protected void onAttenderTick(ServerLevel level) {
-        // 1. Emit subtle flame sparks while flying
+        // Emit subtle flame sparks while flying
         if (level.getRandom().nextInt(5) == 0) {
             level.sendParticles(ParticleTypes.FLAME, this.getX(), this.getY() + 0.4, this.getZ(), 1, 0.2, 0.2, 0.2,
                     0.01);
-        }
-
-        // 2. If next to a Gold block while not baby-flashing, consume the gold to
-        // trigger a 2-baby split!
-        if (!this.isBaby() && !this.isDyingBrick() && !this.isSpawningBabies() && level.getRandom().nextInt(10) == 0) {
-            BlockPos origin = this.blockPosition();
-            for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-1, -1, -1), origin.offset(1, 1, 1))) {
-                if (GOLD_PREDICATE.test(level, pos)) {
-                    level.destroyBlock(pos, false);
-                    level.playSound(null, pos, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE, 1.2f, 1.2f);
-                    this.startBabySpawningFlash();
-                    break;
-                }
-            }
         }
     }
 }

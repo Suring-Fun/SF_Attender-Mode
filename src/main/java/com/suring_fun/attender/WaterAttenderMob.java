@@ -3,24 +3,20 @@ package com.suring_fun.attender;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.ai.control.SmoothSwimmingMoveControl;
-import net.minecraft.world.entity.ai.goal.FloatGoal;
-import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.RandomSwimmingGoal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
+import net.minecraft.world.entity.ai.navigation.WaterBoundPathNavigation;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.Vec3;
 
-import java.util.Random;
 import java.util.function.BiPredicate;
 
 public class WaterAttenderMob extends AttenderMob {
@@ -29,14 +25,15 @@ public class WaterAttenderMob extends AttenderMob {
         BlockState state = level.getBlockState(pos);
         return state.is(Blocks.SEA_LANTERN)
                 || state.is(Blocks.WET_SPONGE)
-                || state.is(Blocks.PRISMARINE) || state.is(Blocks.PRISMARINE_BRICKS);
+                || state.is(Blocks.PRISMARINE)
+                || state.is(Blocks.PRISMARINE_BRICKS);
     };
 
-    private int bubbleCooldown = 0;
+    private int dryAirTicks = 0;
 
     public WaterAttenderMob(EntityType<? extends AttenderMob> type, Level level) {
         super(type, level);
-        this.moveControl = this.moveControl = new SmoothSwimmingMoveControl(
+        this.moveControl = new SmoothSwimmingMoveControl(
                 this,
                 85, // maxTurnX: fast pitch up/down for diving and rising
                 85, // maxTurnY: responsive yaw turning
@@ -44,11 +41,6 @@ public class WaterAttenderMob extends AttenderMob {
                 0.05f, // outsideWaterSpeedModifier: sluggish out of water
                 false // applyGravity: false = neutral 3D underwater buoyancy (no constant sinking!)
         );
-    }
-
-    @Override
-    protected void registerGoals() {
-        super.registerGoals();
     }
 
     @Override
@@ -105,8 +97,6 @@ public class WaterAttenderMob extends AttenderMob {
         }
     }
 
-    private int dryAirTicks = 0;
-
     @Override
     protected double getChaseSpeedModifier() {
         return 3.0;
@@ -114,12 +104,7 @@ public class WaterAttenderMob extends AttenderMob {
 
     @Override
     protected void onAttenderTick(ServerLevel level) {
-        if (this.bubbleCooldown > 0) {
-            this.bubbleCooldown--;
-        }
-
-        // Suffocate ("drown in air") if stranded out of water and rain for > 10
-        // seconds!
+        // Suffocate ("drown in air") if stranded out of water and rain for > 10 seconds!
         if (this.isInWater() || this.isInWaterOrRain()) {
             this.dryAirTicks = 0;
         } else if (!this.isDyingBrick()) {
@@ -130,7 +115,7 @@ public class WaterAttenderMob extends AttenderMob {
         }
 
         if (this.isInWater()) {
-            // 1. Bubble trail underwater
+            // Bubble trail underwater
             if (level.getRandom().nextInt(3) == 0) {
                 level.sendParticles(ParticleTypes.BUBBLE, this.getX(), this.getY() + 0.4, this.getZ(), 2, 0.25, 0.25,
                         0.25, 0.05);
@@ -143,7 +128,7 @@ public class WaterAttenderMob extends AttenderMob {
 
     @Override
     protected PathNavigation createNavigation(Level level) {
-        return new net.minecraft.world.entity.ai.navigation.WaterBoundPathNavigation(this, level);
+        return new WaterBoundPathNavigation(this, level);
     }
 
     @Override
@@ -167,8 +152,7 @@ public class WaterAttenderMob extends AttenderMob {
     }
 
     @Override
-    public boolean checkSpawnObstruction(net.minecraft.world.level.LevelReader level) {
+    public boolean checkSpawnObstruction(LevelReader level) {
         return level.isUnobstructed(this);
     }
-
 }

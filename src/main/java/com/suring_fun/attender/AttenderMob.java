@@ -152,6 +152,8 @@ public class AttenderMob extends PathfinderMob implements Enemy {
 
         this.goalSelector.addGoal(1, new LookAtPlayerGoal(this, Player.class, 8.0f));
         this.goalSelector.addGoal(2, new RandomLookAroundGoal(this));
+
+        applyCalmGoals();
     }
 
     protected void addWanderingCalmGoal() {

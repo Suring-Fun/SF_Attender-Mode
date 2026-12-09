@@ -1,6 +1,7 @@
 package com.suring_fun.attender;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -48,7 +49,7 @@ import java.util.function.BiPredicate;
 
 import org.jetbrains.annotations.Nullable;
 
-public class AttenderMob extends PathfinderMob implements Enemy {
+public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
 
     private static final EntityDataAccessor<Boolean> DATA_BABY_ID = SynchedEntityData.defineId(
             AttenderMob.class, EntityDataSerializers.BOOLEAN);
@@ -153,7 +154,7 @@ public class AttenderMob extends PathfinderMob implements Enemy {
         this.goalSelector.addGoal(1, new LookAtPlayerGoal(this, Player.class, 8.0f));
         this.goalSelector.addGoal(2, new RandomLookAroundGoal(this));
 
-        applyCalmGoals();
+        addWanderingCalmGoal();
     }
 
     protected void addWanderingCalmGoal() {
@@ -343,26 +344,16 @@ public class AttenderMob extends PathfinderMob implements Enemy {
     @Override
     public void tick() {
         super.tick();
-
-        // Controll the gravity.
-        boolean hasBuoyancy = !isDyingBrick() && (this.canFlyInAir() || this.isInWater());
-        this.setNoGravity(hasBuoyancy);
-
-        // Keep unmounted saddled adults and babies hovering calmly instead of falling
-        if (this.isSaddled() && !this.isDyingBrick()) {
-            if (!this.isVehicle()) {
-                if (hasBuoyancy) {
-                    this.setDeltaMovement(this.getDeltaMovement().scale(0.8));
-                } else {
-                    // Saddled WaterAttenderMob out of water sinks back down instead of floating in
-                    // air!
-                    this.setDeltaMovement(this.getDeltaMovement().add(0.0, -0.05, 0.0));
-                }
-            }
-        }
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
+
+        if (this.shouldDieFromCringe) {
+            this.doorFrustration = 0;
+            this.shouldDieFromCringe = false;
+            this.kill(serverLevel);
+        }
+
         this.onAttenderTick(serverLevel);
         // 1. Dying falling-brick fuse countdown
         if (this.isDyingBrick()) {
@@ -406,6 +397,27 @@ public class AttenderMob extends PathfinderMob implements Enemy {
             if (--this.babyChargeTicks <= 0) {
                 this.getEntityData().set(DATA_SPAWNING_BABIES, false);
                 this.spawnBabyPair(serverLevel);
+            }
+        }
+
+        if (this.doorFrustration > 0) {
+            this.doorFrustration--;
+        }
+
+        // Control the gravity.
+        boolean hasBuoyancy = !isDyingBrick() && (this.canFlyInAir() || this.isInWater());
+        this.setNoGravity(hasBuoyancy);
+
+        // Keep unmounted saddled adults and babies hovering calmly instead of falling
+        if (this.isSaddled() && !this.isDyingBrick()) {
+            if (!this.isVehicle()) {
+                if (hasBuoyancy) {
+                    this.setDeltaMovement(this.getDeltaMovement().scale(0.8));
+                } else {
+                    // Saddled WaterAttenderMob out of water sinks back down instead of floating in
+                    // air!
+                    this.setDeltaMovement(this.getDeltaMovement().add(0.0, -0.05, 0.0));
+                }
             }
         }
     }
@@ -537,30 +549,51 @@ public class AttenderMob extends PathfinderMob implements Enemy {
 
     // --- Serialization ---
     @Override
-    public void addAdditionalSaveData(ValueOutput output) {
+    protected void addAdditionalSaveData(ValueOutput output) {
         super.addAdditionalSaveData(output);
-        output.putBoolean("Saddled", this.isSaddled());
-        output.putBoolean("IsBaby", this.isBaby());
-        output.putInt("BabyGrowTicks", this.babyGrowTicks);
-        output.putInt("BabyChargeTicks", this.babyChargeTicks);
-        output.putInt("NextAutoBirthCooldown", this.nextAutoBirthCooldown);
+        output.putBoolean("saddled", this.isSaddled());
+        output.putInt("swellTicks", this.getSwellTicks());
+        output.putInt("babyGrowTicks", this.babyGrowTicks);
+        output.putInt("nextAutoBirthCooldown", this.nextAutoBirthCooldown);
+        output.putInt("doorFrustration", this.doorFrustration);
+        output.putBoolean("shouldDieFromCringe", this.shouldDieFromCringe);
+        output.putBoolean("dyingBrick", this.isDyingBrick());
+        output.putInt("dyingFuseTicks", this.dyingFuseTicks);
+        output.putBoolean("spawningBabies", this.isSpawningBabies());
+        output.putInt("babyChargeTicks", this.babyChargeTicks);
     }
 
     @Override
-    public void readAdditionalSaveData(ValueInput input) {
+    protected void readAdditionalSaveData(ValueInput input) {
+        this.babyGrowTicks = input.getIntOr("babyGrowTicks", 0);
         super.readAdditionalSaveData(input);
-        if (input.getBooleanOr("Saddled", false)) {
-            this.setSaddled(true);
+        this.setSaddled(input.getBooleanOr("saddled", false));
+        this.setSwellTicks(input.getIntOr("swellTicks", 0));
+        this.nextAutoBirthCooldown = input.getIntOr("nextAutoBirthCooldown", 8000);
+        this.doorFrustration = input.getIntOr("doorFrustration", 0);
+        this.shouldDieFromCringe = input.getBooleanOr("shouldDieFromCringe", false) || this.doorFrustration >= 500;
+        this.getEntityData().set(DATA_DYING_BRICK, input.getBooleanOr("dyingBrick", false));
+        this.dyingFuseTicks = input.getIntOr("dyingFuseTicks", 0);
+        this.getEntityData().set(DATA_SPAWNING_BABIES, input.getBooleanOr("spawningBabies", false));
+        this.babyChargeTicks = input.getIntOr("babyChargeTicks", 0);
+
+        if (this.isSaddled() && !this.isDyingBrick()) {
+            this.applyCalmGoals();
         }
-        int savedGrowTicks = input.getIntOr("BabyGrowTicks", 0);
-        if (input.getBooleanOr("IsBaby", false)) {
-            this.babyGrowTicks = savedGrowTicks > 0 ? savedGrowTicks : 24000;
-            this.setBaby(true);
-        }
-        this.babyChargeTicks = input.getIntOr("BabyChargeTicks", 0);
-        if (this.babyChargeTicks > 0) {
-            this.getEntityData().set(DATA_SPAWNING_BABIES, true);
-        }
-        this.nextAutoBirthCooldown = input.getIntOr("NextAutoBirthCooldown", 6000 + this.random.nextInt(6000));
     }
+
+    private int doorFrustration = 0;
+    private boolean shouldDieFromCringe = false;
+
+    @Override
+    public void onDoorToggled(ServerLevel level, BlockPos pos, BlockState newState) {
+        this.doorFrustration += 100;
+        level.sendParticles(ParticleTypes.ANGRY_VILLAGER, this.getX(), this.getY() + 0.8, this.getZ(), 3, 0.25, 0.25,
+                0.25, 0.0);
+
+        if (this.doorFrustration >= 500) {
+            shouldDieFromCringe = true;
+        }
+    }
+
 }

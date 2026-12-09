@@ -15,7 +15,7 @@ public class CuriosityToObjectGoal extends Goal {
      * an entrance.
      */
     public static final BiPredicate<Level, BlockPos> DOOR_PREDICATE = (level, pos) -> DoorUtils
-            .isDoorBlockingEntrance(level, pos, level.getBlockState(pos));
+            .isClosedDoor(level, pos);
 
     private final AttenderMob mob;
     private final BiPredicate<Level, BlockPos> objectPredicate;

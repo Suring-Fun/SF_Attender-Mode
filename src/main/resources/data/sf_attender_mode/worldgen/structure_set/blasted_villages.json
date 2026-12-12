@@ -1,0 +1,15 @@
+{
+  "structures": [
+    {
+      "structure": "sf_attender_mode:blasted_village",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 194827361,
+    "spacing": 24,
+    "separation": 6
+  }
+}
+

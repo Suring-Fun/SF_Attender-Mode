@@ -86,7 +86,7 @@ public final class DoorUtils {
                     (level, pos, state) -> {
                         if (!state.getValue(TrapDoorBlock.OPEN)) {
                             // Горизонтальный люк: закрывает проход сверху вниз
-                            return isPassable(level, pos.above()) && isPassable(level, pos.below());
+                            return isPassableOrOpenable(level, pos.above()) && isPassableOrOpenable(level, pos.below());
                         } else {
                             // Вертикальный люк: закрывает проход в стене по оси FACING
                             Direction facing = state.getValue(TrapDoorBlock.FACING);
@@ -185,7 +185,7 @@ public final class DoorUtils {
         BlockPos back = pos.relative(dir.getOpposite());
 
         // Этап 2: сквозной коридор [empty] - [door] - [empty]
-        if (!isPassable(level, front) || !isPassable(level, back)) {
+        if (!isPassableOrOpenable(level, front) || !isPassableOrOpenable(level, back)) {
             return false;
         }
 
@@ -196,6 +196,14 @@ public final class DoorUtils {
         boolean filter2 = !isPassable(level, front.relative(left)) && !isPassable(level, front.relative(right));
 
         return filter1 || filter2;
+    }
+
+    private static boolean isPassableOrOpenable(Level level, BlockPos pos) {
+        if (!level.isLoaded(pos)) {
+            return false;
+        }
+        BlockState state = level.getBlockState(pos);
+        return state.getCollisionShape(level, pos).isEmpty() || findAdapter(state).isPresent();
     }
 
     private static boolean isPassable(Level level, BlockPos pos) {

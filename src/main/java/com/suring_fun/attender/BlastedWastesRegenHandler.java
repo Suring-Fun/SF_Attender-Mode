@@ -117,7 +117,7 @@ public final class BlastedWastesRegenHandler {
                 int z = baseZ + random.nextInt(16);
 
                 int currentSurfaceY = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x & 15, z & 15);
-                int y = currentSurfaceY + random.nextIntBetweenInclusive(-10, 6);
+                int y = currentSurfaceY + random.nextIntBetweenInclusive(-24, 6);
                 this.mutablePos.set(x, y, z);
 
                 BlockState currentState = chunk.getBlockState(this.mutablePos);

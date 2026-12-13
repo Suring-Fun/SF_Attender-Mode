@@ -3,8 +3,10 @@ package com.suring_fun.attender;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ScheduledTickAccess;
@@ -14,6 +16,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 public class AttenderSpawnerBlock extends BaseEntityBlock {
@@ -36,13 +39,11 @@ public class AttenderSpawnerBlock extends BaseEntityBlock {
             : createTickerHelper(type, ModBlocks.ATTENDER_SPAWNER_BE, AttenderSpawnerBlockEntity::serverTick);
     }
 
-    // 1. Schedule a gravity check whenever the spawner is placed
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
         level.scheduleTick(pos, this, 2);
     }
 
-    // 2. Schedule a gravity check whenever a neighbor block changes (such as an explosion breaking the block below)
     @Override
     protected BlockState updateShape(
             BlockState state,
@@ -57,11 +58,50 @@ public class AttenderSpawnerBlock extends BaseEntityBlock {
         return super.updateShape(state, level, scheduledTickAccess, pos, direction, neighborPos, neighborState, random);
     }
 
-    // 3. Turn into a FallingBlockEntity if there is empty space below
+    // Мгновенный взрыв при попадании стрелы (или любого снаряда)
+    @Override
+    protected void onProjectileHit(Level level, BlockState state, BlockHitResult hit, Projectile projectile) {
+        if (!level.isClientSide() && level instanceof ServerLevel serverLevel) {
+            projectile.discard(); // Удаляем саму стрелу
+            explodeSpawner(serverLevel, hit.getBlockPos());
+        }
+    }
+
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        // Если спавнер оказался в лаве или рядом с ней — тоже взрываем
+        if (isTouchingLava(level, pos)) {
+            explodeSpawner(level, pos);
+            return;
+        }
+
         if (FallingBlock.isFree(level.getBlockState(pos.below())) && pos.getY() >= level.getMinY()) {
             FallingBlockEntity.fall(level, pos, state);
         }
+    }
+
+    private static boolean isTouchingLava(Level level, BlockPos pos) {
+        if (level.getFluidState(pos).is(FluidTags.LAVA)) {
+            return true;
+        }
+        for (Direction dir : Direction.values()) {
+            if (level.getFluidState(pos.relative(dir)).is(FluidTags.LAVA)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void explodeSpawner(ServerLevel level, BlockPos pos) {
+        level.removeBlock(pos, false);
+        level.explode(
+            null,
+            pos.getX() + 0.5,
+            pos.getY() + 0.5,
+            pos.getZ() + 0.5,
+            4.5F,
+            true,
+            Level.ExplosionInteraction.TNT
+        );
     }
 }

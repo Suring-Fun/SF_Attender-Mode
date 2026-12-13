@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:netherrack_replace_blobs",
+  "target": "minecraft:deepslate",
+  "state": "minecraft:crimson_nylium",
+  "radius": {
+    "type": "minecraft:uniform",
+    "min_inclusive": 4,
+    "max_inclusive": 8
+  }
+}
+

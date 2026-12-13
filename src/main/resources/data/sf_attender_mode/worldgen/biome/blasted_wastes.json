@@ -24,7 +24,8 @@
   "carvers": [
     "minecraft:cave",
     "minecraft:cave_extra_underground",
-    "minecraft:canyon"
+    "minecraft:canyon",
+    "sf_attender_mode:underworld_cavern"
   ],
   "features": [
     [],
@@ -65,14 +66,28 @@
       "minecraft:underwater_magma",
       "minecraft:disk_sand",
       "minecraft:disk_clay",
-      "minecraft:disk_gravel"
+      "minecraft:disk_gravel",
+      "minecraft:ore_quartz_nether",
+      "minecraft:ore_gold_nether",
+      "minecraft:ore_magma",
+      "minecraft:ore_ancient_debris_large"
     ],
-    [],
+    [
+      "minecraft:glowstone_extra",
+      "minecraft:glowstone",
+      "minecraft:patch_fire",
+      "minecraft:patch_soul_fire",
+      "minecraft:spring_open"
+    ],
     [],
     [
       "minecraft:trees_mangrove",
+      "sf_attender_mode:underground_nylium_floor",
+      "sf_attender_mode:underground_nether_trees",
       "sf_attender_mode:attender_spawner",
-      "sf_attender_mode:blasted_treasures"
+      "sf_attender_mode:underground_attender_spawner",
+      "sf_attender_mode:blasted_treasures",
+      "sf_attender_mode:wooden_spiral_tower"
     ]
   ]
 }

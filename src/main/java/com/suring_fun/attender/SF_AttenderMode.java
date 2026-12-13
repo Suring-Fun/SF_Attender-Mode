@@ -2,6 +2,8 @@ package com.suring_fun.attender;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -18,6 +20,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.suring_fun.attender.mixin.MobAccessor;
+import com.suring_fun.attender.worldgen.WoodenSpiralTowerFeature;
 
 public class SF_AttenderMode implements ModInitializer {
 	public static final String MOD_ID = "sf_attender_mode";
@@ -41,6 +44,13 @@ public class SF_AttenderMode implements ModInitializer {
 		ModBlocks.register();
 		ModEntities.register();
 		ModItems.register();
+
+		Registry.register(
+				BuiltInRegistries.FEATURE_TYPE,
+				id("wooden_spiral_tower"),
+				WoodenSpiralTowerFeature.CODEC
+		);
+
 
 		ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
 			if (entity instanceof PathfinderMob mob) {

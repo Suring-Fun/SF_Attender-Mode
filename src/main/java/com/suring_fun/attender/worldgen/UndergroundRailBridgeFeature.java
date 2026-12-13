@@ -6,7 +6,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.entity.vehicle.minecart.Minecart;
+import net.minecraft.world.entity.vehicle.minecart.MinecartChest;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.PoweredRailBlock;
@@ -25,13 +27,16 @@ public class UndergroundRailBridgeFeature implements Feature {
     // НАСТРОЙКИ ПЛОТНОСТИ И ЯРУСОВ МАГИСТРАЛЕЙ
     // ==========================================
     /** Количество высотных ярусов для переплетения дорог */
-    private static final int TIER_COUNT = 3;
-    /** Шаг сетки в блоках (чем меньше число, тем чаще параллельные ветки; 16 = до 1 ветки на чанк на ярус) */
-    private static final int GRID_STEP = 20;
+    private static final int TIER_COUNT = 9;
+    /**
+     * Шаг сетки в блоках (чем меньше число, тем чаще параллельные ветки; 16 = до 1
+     * ветки на чанк на ярус)
+     */
+    private static final int GRID_STEP = 16;
     /** Вероятность появления магистрали в ячейке сетки (0.0f - 1.0f) */
     private static final float LINE_CHANCE = 0.85f;
     /** Нижняя и верхняя границы высот Y для всех ярусов */
-    private static final int MIN_Y = -42;
+    private static final int MIN_Y = -60;
     private static final int MAX_Y = 14;
     /** Шаг установки блоков с редстоун-факелами (каждый 4-й блок) */
     private static final int TORCH_INTERVAL = 4;
@@ -120,6 +125,7 @@ public class UndergroundRailBridgeFeature implements Feature {
                         .setValue(PoweredRailBlock.POWERED, true)
                 : Blocks.RAIL.defaultBlockState()
                         .setValue(RailBlock.SHAPE, railShape);
+        BlockState air = Blocks.AIR.defaultBlockState();
 
         BlockPos segmentOrigin = new BlockPos(startX, y, startZ);
 
@@ -127,41 +133,98 @@ public class UndergroundRailBridgeFeature implements Feature {
             BlockPos basePos = segmentOrigin.relative(axisDir, i);
             BlockPos railPos = basePos.above();
 
-            BlockState currentBase = level.getBlockState(basePos);
-            BlockState currentRail = level.getBlockState(railPos);
+                    BlockState shellBlock = Blocks.POLISHED_BLACKSTONE.defaultBlockState();
 
-            boolean canPlaceBase = currentBase.isAir()
-                    || currentBase.is(Blocks.GLOWSTONE)
-                    || currentBase.is(Blocks.POLISHED_BLACKSTONE_BRICKS);
-            boolean canPlaceRail = currentRail.isAir()
-                    || currentRail.is(Blocks.RAIL)
-                    || currentRail.is(Blocks.POWERED_RAIL);
+        // Внутри цикла for (int i = 0; i < 16; i++):
+            // 1. ПРОРЕЗАНИЕ ТУННЕЛЯ (радиус 3) + ГЕРМЕТИЗАЦИЯ ОТ ВОДЫ И ЛАВЫ (радиус 4)
+            for (int dSide = -4; dSide <= 4; dSide++) {
+                for (int dy = -2; dy <= 4; dy++) {
+                    int distSq = dSide * dSide + (dy - 1) * (dy - 1);
+                    if (distSq > 16) {
+                        continue;
+                    }
 
-            if (canPlaceBase && canPlaceRail) {
+                    BlockPos targetPos = basePos.relative(sideDir, dSide).above(dy);
+                    BlockState existing = level.getBlockState(targetPos);
+
+                    // Не трогаем бедрок и элементы других магистралей
+                    if (existing.is(Blocks.BEDROCK)
+                            || existing.is(Blocks.RAIL)
+                            || existing.is(Blocks.POWERED_RAIL)
+                            || existing.is(Blocks.REDSTONE_TORCH)
+                            || existing.is(Blocks.POLISHED_BLACKSTONE_BRICKS)
+                            || existing.is(Blocks.GLOWSTONE)) {
+                        continue;
+                    }
+
+                    if (distSq <= 9) {
+                        // Внутренний просвет туннеля (радиус 3): очищаем всё (включая воду, лаву и водоросли)
+                        if (!existing.isAir()) {
+                            level.setBlock(targetPos, air, 2);
+                        }
+                    } else {
+                        // Внешний контур герметизации (радиус 4): ставим чернит ТОЛЬКО там, где есть жидкость
+                        if (!existing.getFluidState().isEmpty()) {
+                            level.setBlock(targetPos, shellBlock, 2);
+                        }
+                    }
+                }
+            }
+
+            // 2. Укладка основания и рельсов (если не упёрлись в бедрок)
+            if (!level.getBlockState(basePos).is(Blocks.BEDROCK)
+                    && !level.getBlockState(railPos).is(Blocks.BEDROCK)) {
                 level.setBlock(basePos, baseBlock, 2);
                 level.setBlock(railPos, railState, 2);
 
-                // Ставим блок сбоку и факел сверху на каждый TORCH_INTERVAL-й (4-й) блок
+                // Блок сбоку и редстоун-факел каждый 4-й блок
                 if (isPoweredVariant && (i % TORCH_INTERVAL == 0)) {
                     BlockPos sideBlockPos = basePos.relative(sideDir, 1);
                     BlockPos torchPos = sideBlockPos.above();
 
-                    if (level.getBlockState(sideBlockPos).isAir() && level.getBlockState(torchPos).isAir()) {
+                    if (!level.getBlockState(sideBlockPos).is(Blocks.BEDROCK)
+                            && !level.getBlockState(torchPos).is(Blocks.BEDROCK)) {
                         level.setBlock(sideBlockPos, baseBlock, 2);
                         level.setBlock(torchPos, Blocks.REDSTONE_TORCH.defaultBlockState(), 2);
                     }
                 }
 
-                // Спавн вагонетки на рельсах
+                // 3. Спавн вагонетки (обычная, с ТНТ или с сундуком с лутом башни)
                 if (i == 6 && random.nextFloat() < MINECART_CHANCE) {
-                    Minecart minecart = EntityTypes.MINECART.create(level.getLevel(), EntitySpawnReason.CHUNK_GENERATION);
-                    if (minecart != null) {
-                        minecart.snapTo(railPos.getX() + 0.5, railPos.getY() + 0.1, railPos.getZ() + 0.5,
-                                alongX ? 90.0F : 0.0F, 0.0F);
-                        level.addFreshEntity(minecart);
-                    }
+                    spawnRandomMinecart(level, random, railPos, alongX);
                 }
             }
+        }
+    }
+
+    private void spawnRandomMinecart(WorldGenLevel level, RandomSource random, BlockPos railPos, boolean alongX) {
+        AbstractMinecart cart;
+        float roll = random.nextFloat();
+
+        if (roll < 0.45f) {
+            // 45% — обычная пустая вагонетка
+            cart = EntityTypes.MINECART.create(level.getLevel(), EntitySpawnReason.CHUNK_GENERATION);
+        } else if (roll < 0.75f) {
+            // 30% — вагонетка с ТНТ
+            cart = EntityTypes.TNT_MINECART.create(level.getLevel(), EntitySpawnReason.CHUNK_GENERATION);
+        } else {
+            // 25% — вагонетка с сундуком и лутом от деревянной башни
+            MinecartChest chestCart = EntityTypes.CHEST_MINECART.create(
+                    level.getLevel(), EntitySpawnReason.CHUNK_GENERATION);
+            if (chestCart != null) {
+                chestCart.setLootTable(WoodenSpiralTowerFeature.TOWER_CHEST_LOOT, random.nextLong());
+            }
+            cart = chestCart;
+        }
+
+        if (cart != null) {
+            cart.snapTo(
+                    railPos.getX() + 0.5,
+                    railPos.getY() + 0.1,
+                    railPos.getZ() + 0.5,
+                    alongX ? 90.0F : 0.0F,
+                    0.0F);
+            level.addFreshEntity(cart);
         }
     }
 }

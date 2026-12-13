@@ -3,7 +3,11 @@ package com.suring_fun.attender.worldgen;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -24,11 +28,16 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.storage.loot.BuiltInLootTables;
+import net.minecraft.world.level.storage.loot.LootTable;
 
 public class UndergroundHouseFeature implements Feature {
 
     public static final UndergroundHouseFeature INSTANCE = new UndergroundHouseFeature();
     public static final MapCodec<UndergroundHouseFeature> CODEC = MapCodec.unit(INSTANCE);
+
+    public static final ResourceKey<LootTable> UNDERGROUND_HOUSE_LOOT = ResourceKey.create(
+            Registries.LOOT_TABLE,
+            Identifier.fromNamespaceAndPath("sf_attender_mode", "chests/underground_house"));
 
     @Override
     public MapCodec<? extends Feature> codec() {
@@ -160,20 +169,7 @@ public class UndergroundHouseFeature implements Feature {
             // СУНДУК С ВАНИЛЬНЫМ ЛУТОМ ЖИТЕЛЕЙ в юго-западном углу (-2, +2)
             BlockPos chestPos = new BlockPos(origin.getX() - 2, baseY + 1, origin.getZ() + 2);
             level.setBlock(chestPos, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.EAST), 2);
-            BlockEntity be = level.getBlockEntity(chestPos);
-            if (be instanceof ChestBlockEntity chest) {
-                var rnd = level.getRandom();
-                if (rnd.nextFloat() < 0.6) {
-                    chest.setLootTable(BuiltInLootTables.VILLAGE_PLAINS_HOUSE, random.nextLong());
-                } else {
-                    if(rnd.nextFloat() < 0.5) {
-                        chest.setItem(0, new ItemStack(Items.ELYTRA, 1));
-                    } else {
-                        chest.setItem(0, new ItemStack(Items.END_PORTAL_FRAME, rnd.nextIntBetweenInclusive(1, 3)));
-                        chest.setItem(1, new ItemStack(Items.BLAZE_POWDER, rnd.nextIntBetweenInclusive(1, 3)));
-                    }
-                }
-            }
+            RandomizableContainer.setBlockEntityLootTable(level, random, chestPos, UNDERGROUND_HOUSE_LOOT);
 
             // Спавн 1–2 жителей на каждом этаже
             int villagerCount = random.nextIntBetweenInclusive(1, 2);

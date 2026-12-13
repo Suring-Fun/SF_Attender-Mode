@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "sf_attender_mode:tower_chest"
+        }
+      ]
+    }
+  ],
+  "random_sequence": "sf_attender_mode:chests/wooden_spiral_tower"
+}

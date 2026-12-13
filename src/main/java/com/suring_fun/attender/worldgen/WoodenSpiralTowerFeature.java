@@ -3,7 +3,11 @@ package com.suring_fun.attender.worldgen;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.WorldGenLevel;
@@ -18,11 +22,16 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.storage.loot.LootTable;
 
 public class WoodenSpiralTowerFeature implements Feature {
 
     public static final WoodenSpiralTowerFeature INSTANCE = new WoodenSpiralTowerFeature();
     public static final MapCodec<WoodenSpiralTowerFeature> CODEC = MapCodec.unit(INSTANCE);
+
+    public static final ResourceKey<LootTable> TOWER_CHEST_LOOT = ResourceKey.create(
+            Registries.LOOT_TABLE,
+            Identifier.fromNamespaceAndPath("sf_attender_mode", "chests/wooden_spiral_tower"));
 
     @Override
     public MapCodec<? extends Feature> codec() {
@@ -197,10 +206,8 @@ public class WoodenSpiralTowerFeature implements Feature {
         Direction chestFacing = horizontalDirs[random.nextInt(horizontalDirs.length)];
         level.setBlock(chestPos, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, chestFacing), 2);
 
-        BlockEntity blockEntity = level.getBlockEntity(chestPos);
-        if (blockEntity instanceof ChestBlockEntity chest) {
-            fillTowerChest(chest, random);
-        }
+        // Привязываем таблицу лута и передаем сид от random
+        RandomizableContainer.setBlockEntityLootTable(level, random, chestPos, TOWER_CHEST_LOOT);
 
         // ПРОХОД 4: Скругление цоколя и карниза крыши
         addRoundedTrim(level, surfaceOrigin, surfaceOrigin.getY(), upperStair, Half.BOTTOM);
@@ -219,43 +226,6 @@ public class WoodenSpiralTowerFeature implements Feature {
             }
         }
         return true;
-    }
-
-    private void fillTowerChest(ChestBlockEntity chest, RandomSource random) {
-        boolean hasLoot = false;
-
-        // 1. Независимый шанс 20%: Лук и стак стрел
-        if (random.nextFloat() < 0.20f) {
-            chest.setItem(10, new ItemStack(Items.BOW, 1));
-            chest.setItem(11, new ItemStack(Items.ARROW, 64));
-            hasLoot = true;
-        }
-
-        // 2. Независимый шанс 20%: От 4 до 16 эндер-жемчужин
-        if (random.nextFloat() < 0.20f) {
-            int pearls = random.nextIntBetweenInclusive(4, 16);
-            chest.setItem(13, new ItemStack(Items.ENDER_PEARL, pearls));
-            hasLoot = true;
-        }
-
-        // 3. Топор
-        if (random.nextFloat() < 0.10f) {
-            chest.setItem(12, new ItemStack(Items.IRON_AXE, 1));
-            hasLoot = true;
-        }
-
-        // 4. Независимый шанс 20%: Яблоко
-        if (random.nextFloat() < 0.20f) {
-            int apples = random.nextIntBetweenInclusive(2, 3);
-            chest.setItem(15, new ItemStack(Items.APPLE, apples));
-            hasLoot = true;
-        }
-
-        // 5. Если ничего из вышеперечисленного не выпало (шанс 0.8^3 = 51.2%): 2–3
-        // батона
-        if (!hasLoot) {
-            chest.setItem(13, new ItemStack(Items.BREAD, 1));
-        }
     }
 
     private void addRoundedTrim(WorldGenLevel level, BlockPos origin, int y, BlockState stairBase, Half half) {

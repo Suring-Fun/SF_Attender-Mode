@@ -19,6 +19,7 @@ import net.minecraft.world.level.biome.Biome;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.suring_fun.attender.loot.TowerChestPoolEntry;
 import com.suring_fun.attender.mixin.MobAccessor;
 import com.suring_fun.attender.worldgen.UndergroundHouseFeature;
 import com.suring_fun.attender.worldgen.UndergroundRailBridgeFeature;
@@ -59,6 +60,11 @@ public class SF_AttenderMode implements ModInitializer {
 				BuiltInRegistries.FEATURE_TYPE,
 				id("underground_house"),
 				UndergroundHouseFeature.CODEC);
+
+		Registry.register(
+				BuiltInRegistries.LOOT_POOL_ENTRY_TYPE,
+				id("tower_chest"),
+				TowerChestPoolEntry.CODEC);
 
 		ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
 			if (entity instanceof PathfinderMob mob) {

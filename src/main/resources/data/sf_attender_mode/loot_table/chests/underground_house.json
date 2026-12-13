@@ -7,16 +7,19 @@
         {
           "type": "minecraft:loot_table",
           "value": "minecraft:chests/village/village_plains_house",
-          "weight": 5
+          "weight": 7,
+          "quality": -1
         },
         {
           "type": "minecraft:item",
           "name": "minecraft:elytra",
-          "weight": 1
+          "weight": 2,
+          "quality": 2
         },
         {
           "type": "minecraft:sequence",
           "weight": 1,
+          "quality": 3,
           "children": [
             {
               "type": "minecraft:item",

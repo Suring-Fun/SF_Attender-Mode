@@ -5,7 +5,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.WorldGenLevel;
@@ -53,6 +52,11 @@ public class UndergroundHouseFeature implements Feature {
         int floors = random.nextIntBetweenInclusive(2, 5);
         int floorHeight = 4;
 
+        // Случайно выбираем, на какую из 4 стен будут выходить двери этого дома
+        Direction[] horizontalDirs = { Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST };
+        Direction doorOutDir = horizontalDirs[random.nextInt(horizontalDirs.length)];
+        Direction doorRightDir = doorOutDir.getClockWise();
+
         BlockState wall = Blocks.CRIMSON_PLANKS.defaultBlockState();
         BlockState pillar = Blocks.CRIMSON_STEM.defaultBlockState();
         BlockState floorBlock = Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState();
@@ -73,6 +77,10 @@ public class UndergroundHouseFeature implements Feature {
         // Строим этажи
         for (int f = 0; f < floors; f++) {
             int baseY = origin.getY() + f * floorHeight;
+
+            // Координаты двух дверных проёмов на текущем этаже
+            BlockPos leftDoorPos = origin.atY(baseY + 1).relative(doorOutDir, 3);
+            BlockPos rightDoorPos = leftDoorPos.relative(doorRightDir, 1);
 
             for (int dy = 0; dy <= floorHeight; dy++) {
                 int y = baseY + dy;
@@ -100,7 +108,8 @@ public class UndergroundHouseFeature implements Feature {
                                 level.setBlock(pos, pillar, 2);
                             }
                         } else if (isWall) {
-                            boolean isDoorZone = (dz == 3 && (dx == 0 || dx == 1));
+                            boolean isDoorZone = (pos.getX() == leftDoorPos.getX() && pos.getZ() == leftDoorPos.getZ())
+                                    || (pos.getX() == rightDoorPos.getX() && pos.getZ() == rightDoorPos.getZ());
                             boolean isWindow = (dy == 2) && (Math.abs(dx) == 1 || Math.abs(dz) == 1) && !isDoorZone;
                             level.setBlock(pos, isWindow ? window : wall, 2);
                         } else {
@@ -110,38 +119,34 @@ public class UndergroundHouseFeature implements Feature {
                 }
             }
 
-            // ДВОЙНЫЕ ДВЕРИ на каждом этаже (dx = 0 и dx = 1, dz = +3)
-            BlockPos leftDoorPos = new BlockPos(origin.getX(), baseY + 1, origin.getZ() + 3);
-            BlockPos rightDoorPos = new BlockPos(origin.getX() + 1, baseY + 1, origin.getZ() + 3);
-
-            // Внешний балкончик перед дверями на 2-м и 3-м этажах (чтобы не упасть при выходе)
+            // Внешний балкончик перед дверями на верхних этажах (чтобы не упасть при выходе)
             if (f > 0) {
-                level.setBlock(leftDoorPos.offset(0, -1, 1), floorBlock, 2);
-                level.setBlock(rightDoorPos.offset(0, -1, 1), floorBlock, 2);
+                level.setBlock(leftDoorPos.relative(doorOutDir, 1).below(), floorBlock, 2);
+                level.setBlock(rightDoorPos.relative(doorOutDir, 1).below(), floorBlock, 2);
             }
 
+            // ДВОЙНЫЕ ДВЕРИ на каждом этаже (смотрят внутрь дома: doorOutDir.getOpposite())
+            Direction doorFacing = doorOutDir.getOpposite();
             BlockState leftDoor = Blocks.CRIMSON_DOOR.defaultBlockState()
-                    .setValue(DoorBlock.FACING, Direction.NORTH)
+                    .setValue(DoorBlock.FACING, doorFacing)
                     .setValue(DoorBlock.HINGE, DoorHingeSide.LEFT);
             level.setBlock(leftDoorPos, leftDoor.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER), 2);
             level.setBlock(leftDoorPos.above(), leftDoor.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER), 2);
 
             BlockState rightDoor = Blocks.CRIMSON_DOOR.defaultBlockState()
-                    .setValue(DoorBlock.FACING, Direction.NORTH)
+                    .setValue(DoorBlock.FACING, doorFacing)
                     .setValue(DoorBlock.HINGE, DoorHingeSide.RIGHT);
             level.setBlock(rightDoorPos, rightDoor.setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER), 2);
             level.setBlock(rightDoorPos.above(), rightDoor.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER), 2);
 
-            // Лестница в углу (-2, -2) сквозь прорезанное отверстие в потолке
+            // Лестница в углу (-2, -2)
             for (int dy = 0; dy <= floorHeight; dy++) {
                 BlockPos ladderPos = new BlockPos(origin.getX() - 2, baseY + dy, origin.getZ() - 2);
                 level.setBlock(ladderPos, Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.SOUTH), 2);
             }
 
             // 2 КРОВАТИ строго внутри комнаты (вдоль восточной стены, не задевая стены ±3)
-            // Изголовье в (2, -2), ноги в (2, -1) -> направление изголовья NORTH
             placeBed(level, new BlockPos(origin.getX() + 2, baseY + 1, origin.getZ() - 1), Direction.NORTH);
-            // Изголовье в (2, +2), ноги в (2, +1) -> направление изголовья SOUTH
             placeBed(level, new BlockPos(origin.getX() + 2, baseY + 1, origin.getZ() + 1), Direction.SOUTH);
 
             // СУНДУК С ВАНИЛЬНЫМ ЛУТОМ ЖИТЕЛЕЙ в юго-западном углу (-2, +2)

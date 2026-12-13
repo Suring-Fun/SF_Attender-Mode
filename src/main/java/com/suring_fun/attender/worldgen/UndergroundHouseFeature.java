@@ -163,13 +163,14 @@ public class UndergroundHouseFeature implements Feature {
             BlockEntity be = level.getBlockEntity(chestPos);
             if (be instanceof ChestBlockEntity chest) {
                 var rnd = level.getRandom();
-                if (rnd.nextFloat() < 0.7) {
+                if (rnd.nextFloat() < 0.6) {
                     chest.setLootTable(BuiltInLootTables.VILLAGE_PLAINS_HOUSE, random.nextLong());
                 } else {
                     if(rnd.nextFloat() < 0.5) {
                         chest.setItem(0, new ItemStack(Items.ELYTRA, 1));
                     } else {
                         chest.setItem(0, new ItemStack(Items.END_PORTAL_FRAME, rnd.nextIntBetweenInclusive(1, 3)));
+                        chest.setItem(1, new ItemStack(Items.BLAZE_POWDER, rnd.nextIntBetweenInclusive(1, 3)));
                     }
                 }
             }

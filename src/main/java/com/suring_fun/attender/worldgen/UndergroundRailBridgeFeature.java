@@ -27,16 +27,16 @@ public class UndergroundRailBridgeFeature implements Feature {
     // НАСТРОЙКИ ПЛОТНОСТИ И ЯРУСОВ МАГИСТРАЛЕЙ
     // ==========================================
     /** Количество высотных ярусов для переплетения дорог */
-    private static final int TIER_COUNT = 9;
+    private static final int TIER_COUNT = 6;
     /**
      * Шаг сетки в блоках (чем меньше число, тем чаще параллельные ветки; 16 = до 1
      * ветки на чанк на ярус)
      */
-    private static final int GRID_STEP = 16;
+    private static final int GRID_STEP = 18;
     /** Вероятность появления магистрали в ячейке сетки (0.0f - 1.0f) */
     private static final float LINE_CHANCE = 0.85f;
     /** Нижняя и верхняя границы высот Y для всех ярусов */
-    private static final int MIN_Y = -60;
+    private static final int MIN_Y = -58;
     private static final int MAX_Y = 14;
     /** Шаг установки блоков с редстоун-факелами (каждый 4-й блок) */
     private static final int TORCH_INTERVAL = 4;

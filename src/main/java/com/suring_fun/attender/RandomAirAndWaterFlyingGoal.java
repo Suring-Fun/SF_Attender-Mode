@@ -1,6 +1,5 @@
 package com.suring_fun.attender;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomFlyingGoal;
 import net.minecraft.world.entity.ai.util.AirAndWaterRandomPos;
@@ -11,14 +10,16 @@ public class RandomAirAndWaterFlyingGoal extends WaterAvoidingRandomFlyingGoal {
 
     public RandomAirAndWaterFlyingGoal(PathfinderMob mob, double speedModifier) {
         super(mob, speedModifier);
+        // Увеличиваем интервал между случайными перелётами со стандартных 120 тиков (6 сек) до 200 (10 сек)
+        this.setInterval(200);
     }
 
     @Nullable
     @Override
     protected Vec3 getPosition() {
         Vec3 viewVector = this.mob.getViewVector(0.0f);
-        // Samples 3D points across BOTH open air and water within 10 blocks horizontally and 7 vertically
-        Vec3 pos = AirAndWaterRandomPos.getPos(
+        // Убираем fallback на super.getPosition(), чтобы в тесных пещерах не делать двойной поиск точек
+        return AirAndWaterRandomPos.getPos(
                 this.mob,
                 10,
                 7,
@@ -27,6 +28,5 @@ public class RandomAirAndWaterFlyingGoal extends WaterAvoidingRandomFlyingGoal {
                 viewVector.z,
                 (float) Math.PI / 2.0f
         );
-        return pos != null ? pos : super.getPosition();
     }
 }

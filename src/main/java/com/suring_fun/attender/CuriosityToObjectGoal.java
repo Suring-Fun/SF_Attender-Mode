@@ -3,17 +3,16 @@ package com.suring_fun.attender;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.EnumSet;
 import java.util.function.BiPredicate;
 
 public class CuriosityToObjectGoal extends Goal {
-    /**
-     * Default predicate: matches any wooden/hand-openable door currently blocking
-     * an entrance.
-     */
     public static final BiPredicate<Level, BlockPos> DOOR_PREDICATE = (level, pos) -> DoorUtils
             .isClosedDoor(level, pos);
 
@@ -21,11 +20,14 @@ public class CuriosityToObjectGoal extends Goal {
     private final BiPredicate<Level, BlockPos> objectPredicate;
     private final int horizontalRange;
     private final int verticalRange;
+    private final boolean interruptable;
 
     private BlockPos targetPos;
     private int inspectTicks = 0;
     private int restTicks = 0;
-    private boolean interruptable = false;
+    private int scanCooldown = 0;
+    private int repathTicks = 0;
+    private double modifier = 1.1;
 
     public CuriosityToObjectGoal(AttenderMob mob, BiPredicate<Level, BlockPos> objectPredicate) {
         this(mob, objectPredicate, 24, 8, false);
@@ -45,8 +47,13 @@ public class CuriosityToObjectGoal extends Goal {
         this.objectPredicate = objectPredicate;
         this.horizontalRange = horizontalRange;
         this.verticalRange = verticalRange;
-        this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
         this.interruptable = interruptable;
+        this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+    }
+
+    public CuriosityToObjectGoal setModifier(double modifier) {
+        this.modifier = modifier;
+        return this;
     }
 
     @Override
@@ -63,29 +70,52 @@ public class CuriosityToObjectGoal extends Goal {
             this.restTicks--;
             return false;
         }
+        if (this.scanCooldown > 0) {
+            this.scanCooldown--;
+            return false;
+        }
 
-        // Sample 2 random blocks per tick inside the visibility box (O(1) cost, no
-        // cooldown needed!)
         Level level = this.mob.level();
         RandomSource random = this.mob.getRandom();
         BlockPos origin = this.mob.blockPosition();
 
-        for (int i = 0; i < 256; i++) {
+        // 16 случайных проверок раз в 10 тиков — почти нулевая нагрузка на CPU
+        for (int i = 0; i < 16; i++) {
             BlockPos candidate = origin.offset(
                     random.nextIntBetweenInclusive(-this.horizontalRange, this.horizontalRange),
                     random.nextIntBetweenInclusive(-this.verticalRange, this.verticalRange),
                     random.nextIntBetweenInclusive(-this.horizontalRange, this.horizontalRange));
+
             if (level.isLoaded(candidate) && this.objectPredicate.test(level, candidate)) {
-                var path = this.mob.getNavigation().createPath(candidate, 1);
-                if (path != null && path.canReach()) {
+                if (hasLineOfSightToBlock(level, candidate)) {
                     this.targetPos = candidate.immutable();
                     this.inspectTicks = 120;
                     return true;
                 }
-
             }
         }
+
+        this.scanCooldown = 10;
         return false;
+    }
+
+    /**
+     * Быстрый рейкаст от глаз дрона до центра целевого блока (вместо тяжёлого 3D A*).
+     */
+    private boolean hasLineOfSightToBlock(Level level, BlockPos target) {
+        Vec3 start = this.mob.getEyePosition();
+        Vec3 end = Vec3.atCenterOf(target);
+
+        BlockHitResult hit = level.clip(new ClipContext(
+                start,
+                end,
+                ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE,
+                this.mob
+        ));
+
+        // Луч либо ни во что не врезался, либо попал ровно в сам целевой блок (например, в дверь или редстоун)
+        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(target);
     }
 
     @Override
@@ -96,20 +126,20 @@ public class CuriosityToObjectGoal extends Goal {
                 || this.inspectTicks <= 0) {
             return false;
         }
-        // Stop automatically if the object no longer matches (e.g., FlyingOpenDoorGoal
-        // opened the door)
         return this.objectPredicate.test(this.mob.level(), this.targetPos);
     }
 
     @Override
     public void start() {
+        this.repathTicks = 0;
         this.moveToTarget();
     }
 
     @Override
     public void tick() {
-        if (this.targetPos == null)
+        if (this.targetPos == null) {
             return;
+        }
         this.inspectTicks--;
 
         double x = this.targetPos.getX() + 0.5;
@@ -117,16 +147,18 @@ public class CuriosityToObjectGoal extends Goal {
         double z = this.targetPos.getZ() + 0.5;
 
         this.mob.getLookControl().setLookAt(x, y, z, 20.0f, 20.0f);
-        if (this.mob.distanceToSqr(x, y, z) > 2.25) {
-            this.moveToTarget();
+
+        double distSqr = this.mob.distanceToSqr(x, y, z);
+        if (distSqr > 2.25) {
+            if (distSqr < 16.0) {
+                // На дистанции ближе 4 блоков летим напрямую без навигации
+                this.mob.getMoveControl().setWantedPosition(x, y, z, this.modifier);
+            } else if (--this.repathTicks <= 0) {
+                // Иначе обновляем путь не чаще раза в 10 тиков
+                this.repathTicks = 10;
+                this.moveToTarget();
+            }
         }
-    }
-
-    private double modifier = 1.1;
-
-    public CuriosityToObjectGoal setModifier(double modifier) {
-        this.modifier = modifier;
-        return this;
     }
 
     private void moveToTarget() {
@@ -134,12 +166,12 @@ public class CuriosityToObjectGoal extends Goal {
                 this.targetPos.getX() + 0.5,
                 this.targetPos.getY() + 0.5,
                 this.targetPos.getZ() + 0.5,
-                modifier);
+                this.modifier);
     }
 
     @Override
     public void stop() {
         this.targetPos = null;
-        this.restTicks = 40; // Brief 2-second pause after inspecting so it doesn't get stuck on one block
+        this.restTicks = 40;
     }
 }

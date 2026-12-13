@@ -41,16 +41,34 @@ public class FlyToTargetGoal extends Goal {
     @Override
     public void tick() {
         LivingEntity target = this.mob.getTarget();
-        if (target == null)
+        if (target == null) {
             return;
+        }
 
-        // Keep looking at the player
+        // Поворачиваемся к цели каждый тик для плавной анимации и взрыва
         this.mob.getLookControl().setLookAt(target, 30.0f, 30.0f);
 
-        // Update 3D flight path every 5 ticks (0.25 sec)
-        if (--this.recalcTicks <= 0) {
-            this.recalcTicks = 5;
-            this.mob.getNavigation().moveTo(target, this.speedModifier);
+        double distSqr = this.mob.distanceToSqr(target);
+
+        if (distSqr < 25.0) {
+            // Ближняя дистанция (< 5 блоков): летим напрямую по прямой без 3D A*
+            if (!this.mob.getNavigation().isDone()) {
+                this.mob.getNavigation().stop();
+            }
+            this.mob.getMoveControl().setWantedPosition(
+                    target.getX(),
+                    target.getY() + target.getBbHeight() * 0.5,
+                    target.getZ(),
+                    this.speedModifier
+            );
+            this.recalcTicks = 0;
+        } else {
+            // Дальняя дистанция: пересчитываем 3D-путь раз в 12 тиков (+ случайный сдвиг 0–3 тика,
+            // чтобы толпа дронов не считала пути в один и тот же тик)
+            if (--this.recalcTicks <= 0) {
+                this.recalcTicks = 12 + this.mob.getRandom().nextInt(4);
+                this.mob.getNavigation().moveTo(target, this.speedModifier);
+            }
         }
     }
 }

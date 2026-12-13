@@ -115,7 +115,9 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         this.targetSelector.addGoal(1, new NearestAttackableTargetGoal<>(
                 this,
                 LivingEntity.class,
+                25,
                 true,
+                false,
                 (target, level) -> !(target instanceof AttenderMob)));
     }
 

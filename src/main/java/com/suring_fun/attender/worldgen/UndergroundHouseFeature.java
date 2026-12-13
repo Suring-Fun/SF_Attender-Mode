@@ -7,6 +7,8 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
@@ -36,13 +38,15 @@ public class UndergroundHouseFeature implements Feature {
     @Override
     public boolean place(WorldGenLevel level, ChunkGenerator chunkGenerator, RandomSource random, BlockPos origin) {
         BlockState ground = level.getBlockState(origin.below());
-        // Проверяем твёрдый пол, не в жидкости и не поверх другого уже построенного дома
+        // Проверяем твёрдый пол, не в жидкости и не поверх другого уже построенного
+        // дома
         if (origin.getY() > 22 || !ground.isSolid() || !level.getFluidState(origin).isEmpty()
                 || ground.is(Blocks.POLISHED_BLACKSTONE_BRICKS) || ground.is(Blocks.CRIMSON_PLANKS)) {
             return false;
         }
 
-        // Проверяем, что хотя бы первые 5 блоков над полом свободны (чтобы дом не зарылся целиком в скалу)
+        // Проверяем, что хотя бы первые 5 блоков над полом свободны (чтобы дом не
+        // зарылся целиком в скалу)
         for (int dy = 1; dy <= 5; dy++) {
             if (!level.getBlockState(origin.above(dy)).isAir()) {
                 return false;
@@ -95,13 +99,15 @@ public class UndergroundHouseFeature implements Feature {
 
                         if (isFloor || isCeiling) {
                             if (isCeiling && ((dx == 0 && dz == 0) || (isCorner && f == floors - 1))) {
-                                // Грибосвет по центру потолка + светящиеся маяки на углах крыши для эффекта мегаполиса
+                                // Грибосвет по центру потолка + светящиеся маяки на углах крыши для эффекта
+                                // мегаполиса
                                 level.setBlock(pos, light, 2);
                             } else {
                                 level.setBlock(pos, floorBlock, 2);
                             }
                         } else if (isCorner) {
-                            // На высоте dy == 2 в угловые колонны тоже вставляем грибосвет (светится снаружи!)
+                            // На высоте dy == 2 в угловые колонны тоже вставляем грибосвет (светится
+                            // снаружи!)
                             if (dy == 2) {
                                 level.setBlock(pos, light, 2);
                             } else {
@@ -119,7 +125,8 @@ public class UndergroundHouseFeature implements Feature {
                 }
             }
 
-            // Внешний балкончик перед дверями на верхних этажах (чтобы не упасть при выходе)
+            // Внешний балкончик перед дверями на верхних этажах (чтобы не упасть при
+            // выходе)
             if (f > 0) {
                 level.setBlock(leftDoorPos.relative(doorOutDir, 1).below(), floorBlock, 2);
                 level.setBlock(rightDoorPos.relative(doorOutDir, 1).below(), floorBlock, 2);
@@ -142,7 +149,8 @@ public class UndergroundHouseFeature implements Feature {
             // Лестница в углу (-2, -2)
             for (int dy = 0; dy <= floorHeight; dy++) {
                 BlockPos ladderPos = new BlockPos(origin.getX() - 2, baseY + dy, origin.getZ() - 2);
-                level.setBlock(ladderPos, Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.SOUTH), 2);
+                level.setBlock(ladderPos,
+                        Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.SOUTH), 2);
             }
 
             // 2 КРОВАТИ строго внутри комнаты (вдоль восточной стены, не задевая стены ±3)
@@ -154,7 +162,16 @@ public class UndergroundHouseFeature implements Feature {
             level.setBlock(chestPos, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.EAST), 2);
             BlockEntity be = level.getBlockEntity(chestPos);
             if (be instanceof ChestBlockEntity chest) {
-                chest.setLootTable(BuiltInLootTables.VILLAGE_PLAINS_HOUSE, random.nextLong());
+                var rnd = level.getRandom();
+                if (rnd.nextFloat() < 0.7) {
+                    chest.setLootTable(BuiltInLootTables.VILLAGE_PLAINS_HOUSE, random.nextLong());
+                } else {
+                    if(rnd.nextFloat() < 0.5) {
+                        chest.setItem(0, new ItemStack(Items.ELYTRA, 1));
+                    } else {
+                        chest.setItem(0, new ItemStack(Items.END_PORTAL_FRAME, rnd.nextIntBetweenInclusive(1, 3)));
+                    }
+                }
             }
 
             // Спавн 1–2 жителей на каждом этаже

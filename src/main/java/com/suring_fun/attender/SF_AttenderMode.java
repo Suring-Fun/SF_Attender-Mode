@@ -20,6 +20,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.suring_fun.attender.mixin.MobAccessor;
+import com.suring_fun.attender.worldgen.UndergroundHouseFeature;
+import com.suring_fun.attender.worldgen.UndergroundRailBridgeFeature;
 import com.suring_fun.attender.worldgen.WoodenSpiralTowerFeature;
 
 public class SF_AttenderMode implements ModInitializer {
@@ -48,9 +50,15 @@ public class SF_AttenderMode implements ModInitializer {
 		Registry.register(
 				BuiltInRegistries.FEATURE_TYPE,
 				id("wooden_spiral_tower"),
-				WoodenSpiralTowerFeature.CODEC
-		);
-
+				WoodenSpiralTowerFeature.CODEC);
+		Registry.register(
+				BuiltInRegistries.FEATURE_TYPE,
+				id("underground_rail_bridge"),
+				UndergroundRailBridgeFeature.CODEC);
+		Registry.register(
+				BuiltInRegistries.FEATURE_TYPE,
+				id("underground_house"),
+				UndergroundHouseFeature.CODEC);
 
 		ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
 			if (entity instanceof PathfinderMob mob) {

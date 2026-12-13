@@ -17,6 +17,12 @@
         "weight": 100,
         "minCount": 2,
         "maxCount": 4
+      },
+      {
+        "type": "minecraft:ghast",
+        "weight": 45,
+        "minCount": 1,
+        "maxCount": 2
       }
     ]
   },
@@ -87,7 +93,10 @@
       "sf_attender_mode:attender_spawner",
       "sf_attender_mode:underground_attender_spawner",
       "sf_attender_mode:blasted_treasures",
+      "sf_attender_mode:underground_rail_bridge",
+      "sf_attender_mode:underground_house",
       "sf_attender_mode:wooden_spiral_tower"
+
     ]
   ]
 }

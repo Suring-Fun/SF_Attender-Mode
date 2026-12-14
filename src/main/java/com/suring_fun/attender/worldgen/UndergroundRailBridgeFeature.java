@@ -112,6 +112,24 @@ public class UndergroundRailBridgeFeature implements Feature {
         return placedAny;
     }
 
+        /**
+     * Проверяет, не находится ли точка свода/стенки внутри просвета
+     * другого перпендикулярного туннеля (на 1..4 блока выше его рельсов).
+     */
+    private boolean isInsideOtherTunnel(WorldGenLevel level, BlockPos pos) {
+        BlockPos.MutableBlockPos cursor = pos.mutable();
+        // Просвет туннеля имеет высоту 4 блока над рельсами (dy от 1 до 5, рельсы на dy = 1)
+        for (int down = 1; down <= 4; down++) {
+            cursor.move(Direction.DOWN);
+            BlockState below = level.getBlockState(cursor);
+            if (below.is(Blocks.RAIL) || below.is(Blocks.POWERED_RAIL)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+
     private void buildChunkSegment(WorldGenLevel level, RandomSource random, int startX, int y, int startZ,
             boolean alongX, boolean isPoweredVariant) {
         Direction axisDir = alongX ? Direction.EAST : Direction.SOUTH;
@@ -225,7 +243,7 @@ public class UndergroundRailBridgeFeature implements Feature {
                     }
 
                     if (dy >= 1) {
-                        if (finalUpperArch[i]) {
+                        if (finalUpperArch[i] && !isInsideOtherTunnel(level, targetPos)) {
                             level.setBlock(targetPos, shellBlock, 2);
                         }
                     } else {
@@ -272,12 +290,11 @@ public class UndergroundRailBridgeFeature implements Feature {
                 || state.is(Blocks.DIAMOND_ORE)
                 || state.is(Blocks.ANCIENT_DEBRIS);
     }
-
     private boolean hasHazardAbove(WorldGenLevel level, BlockPos shellPos, int traceHeight) {
         int maxY = level.getMaxY();
         BlockPos.MutableBlockPos cursor = shellPos.mutable();
 
-        for (int step = 0; step <= traceHeight && cursor.getY() <= maxY; step++) {
+        for (int step = 0; step <= traceHeight && cursor.getY() <= maxY; step += 3) {
             BlockState state = level.getBlockState(cursor);
 
             if (!state.getFluidState().isEmpty()
@@ -285,14 +302,15 @@ public class UndergroundRailBridgeFeature implements Feature {
                 return true;
             }
 
-            if (step > 0 && state.isSolidRender()) {
+            if (state.isSolidRender()) {
                 return false;
             }
 
-            cursor.move(Direction.UP);
+            cursor.move(Direction.UP, 3);
         }
         return false;
     }
+
 
     private boolean isProtectedRailBlock(BlockState state) {
         return state.is(Blocks.BEDROCK)

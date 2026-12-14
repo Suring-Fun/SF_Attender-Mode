@@ -54,6 +54,11 @@ public class InteractWithRandomBlockGoal extends Goal {
             return false;
         }
 
+        var nearestPlayer = this.villager.level().getNearestPlayer(this.villager, 24.0);
+        if (nearestPlayer == null) {
+            return false;
+        }
+
         Level level = this.villager.level();
         RandomSource random = this.villager.getRandom();
         BlockPos origin = this.villager.blockPosition();

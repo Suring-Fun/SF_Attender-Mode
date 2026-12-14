@@ -297,14 +297,6 @@ public class UndergroundHouseFeature implements Feature {
             // Update ladder tracking for the next floor
             prevLadderHole = holeCeilingPos;
             prevLadderState = ladderState;
-            // Spawn 1 villager per floor
-            Villager villager = EntityTypes.VILLAGER.create(level.getLevel(), EntitySpawnReason.CHUNK_GENERATION);
-            if (villager != null) {
-                double vx = origin.getX() + 0.5 + (random.nextDouble() - 0.5) * 2.0;
-                double vz = origin.getZ() + 0.5 + (random.nextDouble() - 0.5) * 2.0;
-                villager.snapTo(vx, baseY + 1.0, vz, random.nextFloat() * 360.0F, 0.0F);
-                level.addFreshEntity(villager);
-            }
         }
         // --- ROOF PARAPET & 40% IRON BAR CAGE (1 проход, флаг 2) ---
         int roofY = origin.getY() + floors * floorHeight + 1;

@@ -9,5 +9,9 @@
   "block.sf_attender_mode.attender_spawner": "Рассадник трутней",
   "biome.sf_attender_mode.blasted_wastes": "Взорванные пустоши",
   "entity.sf_attender_mode.water_attender": "Морской трутень",
-  "item.sf_attender_mode.water_attender_spawn_egg": "Яйцо призыва морского трутня"
+  "item.sf_attender_mode.water_attender_spawn_egg": "Яйцо призыва морского трутня",
+  "entity.sf_attender_mode.cave_villager": "Пещерный житель",
+"entity.sf_attender_mode.cave_villager.cursed_name": "Пациент №%s",
+"item.sf_attender_mode.cave_villager_spawn_egg": "Яйцо призыва пещерного жителя"
+
 }

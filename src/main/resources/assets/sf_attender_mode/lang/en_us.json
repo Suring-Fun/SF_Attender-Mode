@@ -9,5 +9,9 @@
   "block.sf_attender_mode.attender_spawner": "Drone Spawner",
   "biome.sf_attender_mode.blasted_wastes": "Blasted Wastes",
   "entity.sf_attender_mode.water_attender": "Sea Drone",
-  "item.sf_attender_mode.water_attender_spawn_egg": "Sea Drone Spawn Egg"
+  "item.sf_attender_mode.water_attender_spawn_egg": "Sea Drone Spawn Egg",
+  "entity.sf_attender_mode.cave_villager": "Cave Villager",
+"entity.sf_attender_mode.cave_villager.cursed_name": "Patient #%s",
+"item.sf_attender_mode.cave_villager_spawn_egg": "Cave Villager Spawn Egg"
+
 }

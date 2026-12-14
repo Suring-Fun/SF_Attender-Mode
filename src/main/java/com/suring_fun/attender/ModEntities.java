@@ -1,5 +1,7 @@
 package com.suring_fun.attender;
 
+import com.suring_fun.attender.entity.CaveVillager;
+
 import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
 import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
@@ -66,6 +68,19 @@ public class ModEntities {
                                         .sized(0.7f, 0.7f)
                                         .build(WATER_ATTENDER_KEY));
 
+        public static final Identifier CAVE_VILLAGER_ID = Identifier.fromNamespaceAndPath("sf_attender_mode",
+                        "cave_villager");
+        public static final ResourceKey<EntityType<?>> CAVE_VILLAGER_KEY = ResourceKey.create(Registries.ENTITY_TYPE,
+                        CAVE_VILLAGER_ID);
+
+        public static final EntityType<CaveVillager> CAVE_VILLAGER = Registry.register(
+                        BuiltInRegistries.ENTITY_TYPE,
+                        CAVE_VILLAGER_KEY,
+                        EntityType.Builder.of(CaveVillager::new, MobCategory.MISC)
+                                        .sized(0.6f, 1.95f)
+                                        .clientTrackingRange(10)
+                                        .build(CAVE_VILLAGER_KEY));
+
         public static final ResourceKey<Biome> BLASTED_WASTES_KEY = ResourceKey.create(
                         Registries.BIOME,
                         Identifier.fromNamespaceAndPath("sf_attender_mode", "blasted_wastes"));
@@ -85,6 +100,8 @@ public class ModEntities {
                 registerAttender(ATTENDER);
                 registerAttender(NETHER_ATTENDER);
                 registerAttender(END_ATTENDER);
+
+                FabricDefaultAttributeRegistry.register(CAVE_VILLAGER, CaveVillager.createAttributes());
 
                 FabricDefaultAttributeRegistry.register(WATER_ATTENDER, AttenderMob.createAttributes());
                 SpawnPlacements.register(

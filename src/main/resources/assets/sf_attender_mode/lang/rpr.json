@@ -9,5 +9,8 @@
   "block.sf_attender_mode.attender_spawner": "Рассадникъ смертниковъ",
   "biome.sf_attender_mode.blasted_wastes": "Взорванныя пустоши",
   "entity.sf_attender_mode.water_attender": "Морской смертникъ",
-  "item.sf_attender_mode.water_attender_spawn_egg": "Яйцо призыва морскаго смертника"
+  "item.sf_attender_mode.water_attender_spawn_egg": "Яйцо призыва морскаго смертника",
+  "entity.sf_attender_mode.cave_villager": "Пещерный обыватель",
+  "entity.sf_attender_mode.cave_villager.cursed_name": "Паціентъ №%s",
+  "item.sf_attender_mode.cave_villager_spawn_egg": "Яйцо призыва пещернаго обывателя"
 }

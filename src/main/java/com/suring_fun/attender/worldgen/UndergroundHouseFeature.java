@@ -1,9 +1,15 @@
 package com.suring_fun.attender.worldgen;
 
 import com.mojang.serialization.MapCodec;
+import com.suring_fun.attender.ModEntities;
+import com.suring_fun.attender.entity.CaveVillager;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.RandomSource;
@@ -11,8 +17,11 @@ import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.entity.npc.villager.VillagerType;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.CrossCollisionBlock;
@@ -213,11 +222,59 @@ public class UndergroundHouseFeature implements Feature {
             Direction chestFacing = rotateDir(Direction.EAST, rot);
             level.setBlock(chestPos, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, chestFacing), 2);
             RandomizableContainer.setBlockEntityLootTable(level, random, chestPos, UNDERGROUND_HOUSE_LOOT);
-            // Center block
-            BlockState centerBlock = random.nextBoolean()
-                    ? FUN_DECOR_BLOCKS[random.nextInt(FUN_DECOR_BLOCKS.length)]
-                    : PROFESSION_AND_ENCHANT_BLOCKS[random.nextInt(PROFESSION_AND_ENCHANT_BLOCKS.length)];
+            // 1. Выбираем центральный блок этажа и определяем профессию жителя
+            BlockState centerBlock;
+            ResourceKey<VillagerProfession> professionKey;
+
+            if (random.nextBoolean()) {
+                // 50% — декоративный блок (житель получает случайную "мистическую/бытовую"
+                // профессию)
+                centerBlock = FUN_DECOR_BLOCKS[random.nextInt(FUN_DECOR_BLOCKS.length)];
+                ResourceKey<VillagerProfession>[] fallbackProfs = new ResourceKey[] {
+                        VillagerProfession.CLERIC,
+                        VillagerProfession.LIBRARIAN,
+                        VillagerProfession.CARTOGRAPHER,
+                        VillagerProfession.MASON
+                };
+                professionKey = fallbackProfs[random.nextInt(fallbackProfs.length)];
+            } else {
+                // 50% — рабочий станок или стол зачарований с точной привязкой профессии
+                int idx = random.nextInt(PROFESSION_AND_ENCHANT_BLOCKS.length);
+                centerBlock = PROFESSION_AND_ENCHANT_BLOCKS[idx];
+                professionKey = getProfessionForBlock(centerBlock.getBlock());
+            }
             level.setBlock(origin.atY(baseY + 1), centerBlock, 2);
+
+            // 2. Спавн Пещерного жителя (1 на этаж в обычном доме, или 1 на весь дом, если
+            // хотите меньше нагрузки)
+            CaveVillager caveVillager = ModEntities.CAVE_VILLAGER.create(
+                    level.getLevel(), EntitySpawnReason.CHUNK_GENERATION);
+            if (caveVillager != null) {
+                double vx = origin.getX() + 0.5 + (random.nextDouble() - 0.5) * 2.0;
+                double vz = origin.getZ() + 0.5 + (random.nextDouble() - 0.5) * 2.0;
+                caveVillager.snapTo(vx, baseY + 1.0, vz, random.nextFloat() * 360.0F, 0.0F);
+
+                Holder<VillagerProfession> profHolder = BuiltInRegistries.VILLAGER_PROFESSION
+                        .getOrThrow(professionKey);
+                Holder<VillagerType> typeHolder = BuiltInRegistries.VILLAGER_TYPE
+                        .getOrThrow(VillagerType.PLAINS);
+
+                caveVillager.setupCaveVillager(level.getLevel(), profHolder, typeHolder, isCursedHouse);
+
+                // Если дом проклятый — присваиваем локализованную бирку "Пациент №XXXXX"
+                if (isCursedHouse) {
+                    int patientNumber = random.nextIntBetweenInclusive(10000, 99999);
+                    caveVillager.setCustomName(Component.translatable(
+                            "entity.sf_attender_mode.cave_villager.cursed_name",
+                            String.valueOf(patientNumber)));
+                    // false = имя видно при наведении прицела (как у бирки), true = светится сквозь
+                    // стены всегда
+                    caveVillager.setCustomNameVisible(false);
+                }
+
+                level.addFreshEntity(caveVillager);
+            }
+
             // 40% Cursed House: 2–4 cobwebs on every floor
             if (isCursedHouse) {
                 int webCount = random.nextIntBetweenInclusive(2, 4);
@@ -368,4 +425,35 @@ public class UndergroundHouseFeature implements Feature {
                 || neighbor.is(Blocks.SHROOMLIGHT)
                 || neighbor.isSolidRender();
     }
+
+    private ResourceKey<VillagerProfession> getProfessionForBlock(Block block) {
+        if (block == Blocks.BLAST_FURNACE)
+            return VillagerProfession.ARMORER;
+        if (block == Blocks.SMOKER)
+            return VillagerProfession.BUTCHER;
+        if (block == Blocks.CARTOGRAPHY_TABLE)
+            return VillagerProfession.CARTOGRAPHER;
+        if (block == Blocks.BREWING_STAND)
+            return VillagerProfession.CLERIC;
+        if (block == Blocks.COMPOSTER)
+            return VillagerProfession.FARMER;
+        if (block == Blocks.BARREL)
+            return VillagerProfession.FISHERMAN;
+        if (block == Blocks.FLETCHING_TABLE)
+            return VillagerProfession.FLETCHER;
+        if (block == Blocks.CAULDRON)
+            return VillagerProfession.LEATHERWORKER;
+        if (block == Blocks.LECTERN)
+            return VillagerProfession.LIBRARIAN;
+        if (block == Blocks.STONECUTTER)
+            return VillagerProfession.MASON;
+        if (block == Blocks.LOOM)
+            return VillagerProfession.SHEPHERD;
+        if (block == Blocks.SMITHING_TABLE)
+            return VillagerProfession.TOOLSMITH;
+        if (block == Blocks.GRINDSTONE)
+            return VillagerProfession.WEAPONSMITH;
+        return VillagerProfession.CLERIC; // Для ENCHANTING_TABLE
+    }
+
 }

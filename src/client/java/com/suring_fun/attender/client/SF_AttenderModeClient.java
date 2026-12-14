@@ -5,6 +5,7 @@ import com.suring_fun.attender.ModEntities;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.minecraft.client.renderer.entity.EntityRenderers;
+import net.minecraft.client.renderer.entity.VillagerRenderer;
 import net.minecraft.world.level.block.Blocks;
 
 public class SF_AttenderModeClient implements ClientModInitializer {
@@ -21,5 +22,6 @@ public class SF_AttenderModeClient implements ClientModInitializer {
 		EntityRenderers.register(ModEntities.WATER_ATTENDER,
 				ctx -> new AttenderRenderer<>(ctx, Blocks.PRISMARINE_BRICKS.defaultBlockState()));
 
+		EntityRenderers.register(ModEntities.CAVE_VILLAGER, CaveVillagerRenderer::new);
 	}
 }

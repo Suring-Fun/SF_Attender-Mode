@@ -42,6 +42,8 @@ public class UndergroundRailBridgeFeature implements Feature {
     private static final int TORCH_INTERVAL = 4;
     /** Шанс спавна вагонетки на 16-блоковом сегменте */
     private static final float MINECART_CHANCE = 0.20f;
+    private static final int ROOF_TRACE_HEIGHT = 100;
+    private static final int ARCH_EXTEND_RADIUS = 12;
 
     @Override
     public MapCodec<? extends Feature> codec() {
@@ -126,19 +128,33 @@ public class UndergroundRailBridgeFeature implements Feature {
                 : Blocks.RAIL.defaultBlockState()
                         .setValue(RailBlock.SHAPE, railShape);
         BlockState air = Blocks.AIR.defaultBlockState();
+        BlockState shellBlock = Blocks.POLISHED_BLACKSTONE.defaultBlockState();
 
         BlockPos segmentOrigin = new BlockPos(startX, y, startZ);
 
-        for (int i = 0; i < 16; i++) {
+        // Расширенный буфер чтения: [-12 .. +27] -> 40 элементов (индекс i +
+        // ARCH_EXTEND_RADIUS)
+        int totalScanLen = 16 + ARCH_EXTEND_RADIUS * 2;
+        boolean[] rawUpperArch = new boolean[totalScanLen];
+        boolean[] lowerOreHit = new boolean[16];
+
+        // ============================================================
+        // ПРОХОД 1: Сканирование [-12..27] и прорезка воздуха только в [0..15]
+        // ============================================================
+        for (int i = -ARCH_EXTEND_RADIUS; i < 16 + ARCH_EXTEND_RADIUS; i++) {
             BlockPos basePos = segmentOrigin.relative(axisDir, i);
-            BlockPos railPos = basePos.above();
+            boolean insideCurrentChunk = (i >= 0 && i < 16);
 
-                    BlockState shellBlock = Blocks.POLISHED_BLACKSTONE.defaultBlockState();
+            // Если вышли за пределы текущего чанка — страхуемся проверкой, что соседний
+            // чанк загружен
+            if (!insideCurrentChunk && !level.hasChunk(basePos.getX() >> 4, basePos.getZ() >> 4)) {
+                continue;
+            }
 
-        // Внутри цикла for (int i = 0; i < 16; i++):
-            // 1. ПРОРЕЗАНИЕ ТУННЕЛЯ (радиус 3) + ГЕРМЕТИЗАЦИЯ ОТ ВОДЫ И ЛАВЫ (радиус 4)
+            int scanIdx = i + ARCH_EXTEND_RADIUS;
+
             for (int dSide = -4; dSide <= 4; dSide++) {
-                for (int dy = -2; dy <= 4; dy++) {
+                for (int dy = -2; dy <= 5; dy++) {
                     int distSq = dSide * dSide + (dy - 1) * (dy - 1);
                     if (distSq > 16) {
                         continue;
@@ -147,37 +163,84 @@ public class UndergroundRailBridgeFeature implements Feature {
                     BlockPos targetPos = basePos.relative(sideDir, dSide).above(dy);
                     BlockState existing = level.getBlockState(targetPos);
 
-                    // Не трогаем бедрок и элементы других магистралей
-                    if (existing.is(Blocks.BEDROCK)
-                            || existing.is(Blocks.RAIL)
-                            || existing.is(Blocks.POWERED_RAIL)
-                            || existing.is(Blocks.REDSTONE_TORCH)
-                            || existing.is(Blocks.POLISHED_BLACKSTONE_BRICKS)
-                            || existing.is(Blocks.GLOWSTONE)) {
+                    if (isProtectedRailBlock(existing)) {
                         continue;
                     }
 
                     if (distSq <= 9) {
-                        // Внутренний просвет туннеля (радиус 3): очищаем всё (включая воду, лаву и водоросли)
-                        if (!existing.isAir()) {
+                        if (isOreBlock(existing)) {
+                            if (dy >= 1) {
+                                rawUpperArch[scanIdx] = true;
+                            } else if (insideCurrentChunk) {
+                                lowerOreHit[i] = true;
+                            }
+                        }
+
+                        // Меняем блоки ТОЛЬКО внутри текущего чанка [0..15]
+                        if (insideCurrentChunk && !existing.isAir()) {
                             level.setBlock(targetPos, air, 2);
                         }
+                    } else if (dy >= 1 && !rawUpperArch[scanIdx]) {
+                        if (hasHazardAbove(level, targetPos, ROOF_TRACE_HEIGHT)) {
+                            rawUpperArch[scanIdx] = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ============================================================
+        // 1D-СВЁРТКА: Сворачиваем окно [i - 12 .. i + 12] для каждого блока [0..15]
+        // ============================================================
+        boolean[] finalUpperArch = new boolean[16];
+        for (int i = 0; i < 16; i++) {
+            int centerIdx = i + ARCH_EXTEND_RADIUS;
+            for (int offset = -ARCH_EXTEND_RADIUS; offset <= ARCH_EXTEND_RADIUS; offset++) {
+                if (rawUpperArch[centerIdx + offset]) {
+                    finalUpperArch[i] = true;
+                    break;
+                }
+            }
+        }
+
+        // ============================================================
+        // ПРОХОД 2: Установка панциря, основания, рельсов и вагонеток в [0..15]
+        // ============================================================
+        for (int i = 0; i < 16; i++) {
+            BlockPos basePos = segmentOrigin.relative(axisDir, i);
+            BlockPos railPos = basePos.above();
+
+            for (int dSide = -4; dSide <= 4; dSide++) {
+                for (int dy = -2; dy <= 5; dy++) {
+                    int distSq = dSide * dSide + (dy - 1) * (dy - 1);
+                    if (distSq <= 9 || distSq > 16) {
+                        continue;
+                    }
+
+                    BlockPos targetPos = basePos.relative(sideDir, dSide).above(dy);
+                    BlockState existing = level.getBlockState(targetPos);
+
+                    if (isProtectedRailBlock(existing)) {
+                        continue;
+                    }
+
+                    if (dy >= 1) {
+                        if (finalUpperArch[i]) {
+                            level.setBlock(targetPos, shellBlock, 2);
+                        }
                     } else {
-                        // Внешний контур герметизации (радиус 4): ставим чернит ТОЛЬКО там, где есть жидкость
-                        if (!existing.getFluidState().isEmpty()) {
+                        if (!existing.getFluidState().isEmpty() || lowerOreHit[i]) {
                             level.setBlock(targetPos, shellBlock, 2);
                         }
                     }
                 }
             }
 
-            // 2. Укладка основания и рельсов (если не упёрлись в бедрок)
             if (!level.getBlockState(basePos).is(Blocks.BEDROCK)
                     && !level.getBlockState(railPos).is(Blocks.BEDROCK)) {
                 level.setBlock(basePos, baseBlock, 2);
                 level.setBlock(railPos, railState, 2);
 
-                // Блок сбоку и редстоун-факел каждый 4-й блок
                 if (isPoweredVariant && (i % TORCH_INTERVAL == 0)) {
                     BlockPos sideBlockPos = basePos.relative(sideDir, 1);
                     BlockPos torchPos = sideBlockPos.above();
@@ -189,12 +252,55 @@ public class UndergroundRailBridgeFeature implements Feature {
                     }
                 }
 
-                // 3. Спавн вагонетки (обычная, с ТНТ или с сундуком с лутом башни)
                 if (i == 6 && random.nextFloat() < MINECART_CHANCE) {
                     spawnRandomMinecart(level, random, railPos, alongX);
                 }
             }
         }
+    }
+
+    private boolean isOreBlock(BlockState state) {
+        // Охватывает все ванильные руды (включая глубинные и незерские) по тегу или
+        // названию блока
+        return state.is(Blocks.COAL_ORE)
+                || state.is(Blocks.IRON_ORE)
+                || state.is(Blocks.COPPER_ORE)
+                || state.is(Blocks.GOLD_ORE)
+                || state.is(Blocks.REDSTONE_ORE)
+                || state.is(Blocks.EMERALD_ORE)
+                || state.is(Blocks.LAPIS_ORE)
+                || state.is(Blocks.DIAMOND_ORE)
+                || state.is(Blocks.ANCIENT_DEBRIS);
+    }
+
+    private boolean hasHazardAbove(WorldGenLevel level, BlockPos shellPos, int traceHeight) {
+        int maxY = level.getMaxY();
+        BlockPos.MutableBlockPos cursor = shellPos.mutable();
+
+        for (int step = 0; step <= traceHeight && cursor.getY() <= maxY; step++) {
+            BlockState state = level.getBlockState(cursor);
+
+            if (!state.getFluidState().isEmpty()
+                    || state.getBlock() instanceof net.minecraft.world.level.block.FallingBlock) {
+                return true;
+            }
+
+            if (step > 0 && state.isSolidRender()) {
+                return false;
+            }
+
+            cursor.move(Direction.UP);
+        }
+        return false;
+    }
+
+    private boolean isProtectedRailBlock(BlockState state) {
+        return state.is(Blocks.BEDROCK)
+                || state.is(Blocks.RAIL)
+                || state.is(Blocks.POWERED_RAIL)
+                || state.is(Blocks.REDSTONE_TORCH)
+                || state.is(Blocks.POLISHED_BLACKSTONE_BRICKS)
+                || state.is(Blocks.GLOWSTONE);
     }
 
     private void spawnRandomMinecart(WorldGenLevel level, RandomSource random, BlockPos railPos, boolean alongX) {

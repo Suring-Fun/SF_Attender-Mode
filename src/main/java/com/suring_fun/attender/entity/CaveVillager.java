@@ -62,6 +62,26 @@ public class CaveVillager extends Villager implements RangedAttackMob {
         super(type, level);
     }
 
+    private boolean isPlayerNearby = false;
+
+    @Override
+    public void aiStep() {
+        // Раз в 20 тиков (1 раз в секунду) проверяем наличие игрока рядом
+        if ((this.tickCount % 20) == 0 && !this.level().isClientSide()) {
+            this.isPlayerNearby = this.getTarget() != null
+                    || MilitiaNodeUtils.getLeader(this) != null
+                    || this.isTrading()
+                    || this.level().getNearestPlayer(this, 32.0) != null;
+        }
+
+        // Если рядом никого нет — житель «спит»: не крутит ИИ и не ищет пути
+        if (!this.level().isClientSide() && !this.isPlayerNearby) {
+            return;
+        }
+
+        super.aiStep();
+    }
+
     @Override
     protected PathNavigation createNavigation(Level level) {
         return new CaveVillagerNavigation(this, level);
@@ -283,7 +303,7 @@ public class CaveVillager extends Villager implements RangedAttackMob {
         this.goalSelector.addGoal(4, new InteractWithRandomBlockGoal(this));
         // 5–7: Взгляд на игрока и фоновое брожение
         this.goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8.0f));
-        this.goalSelector.addGoal(6, new WaterAvoidingRandomStrollGoal(this, 0.45, 0.004f));
+        // this.goalSelector.addGoal(6, new WaterAvoidingRandomStrollGoal(this, 0.45, 0.004f));
         this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
         // --- ВЫБОР ЦЕЛЕЙ (targetSelector) ---
         this.targetSelector.addGoal(1, new HurtByTargetGoal(this, CaveVillager.class).setAlertOthers());

@@ -97,7 +97,7 @@ public class UndergroundHouseFeature implements Feature {
             }
         }
 
-        int floors = random.nextIntBetweenInclusive(2, 5);
+        int floors = random.nextIntBetweenInclusive(3, 10);
         int floorHeight = 4;
 
         // 40% chance for the abandoned/cursed variant (cobwebs on every floor + iron
@@ -247,32 +247,34 @@ public class UndergroundHouseFeature implements Feature {
 
             // 2. Спавн Пещерного жителя (1 на этаж в обычном доме, или 1 на весь дом, если
             // хотите меньше нагрузки)
-            CaveVillager caveVillager = ModEntities.CAVE_VILLAGER.create(
-                    level.getLevel(), EntitySpawnReason.CHUNK_GENERATION);
-            if (caveVillager != null) {
-                double vx = origin.getX() + 0.5 + (random.nextDouble() - 0.5) * 2.0;
-                double vz = origin.getZ() + 0.5 + (random.nextDouble() - 0.5) * 2.0;
-                caveVillager.snapTo(vx, baseY + 1.0, vz, random.nextFloat() * 360.0F, 0.0F);
+            if (random.nextFloat() <= 0.75f) {
+                CaveVillager caveVillager = ModEntities.CAVE_VILLAGER.create(
+                        level.getLevel(), EntitySpawnReason.CHUNK_GENERATION);
+                if (caveVillager != null) {
+                    double vx = origin.getX() + 0.5 + (random.nextDouble() - 0.5) * 2.0;
+                    double vz = origin.getZ() + 0.5 + (random.nextDouble() - 0.5) * 2.0;
+                    caveVillager.snapTo(vx, baseY + 1.0, vz, random.nextFloat() * 360.0F, 0.0F);
 
-                Holder<VillagerProfession> profHolder = BuiltInRegistries.VILLAGER_PROFESSION
-                        .getOrThrow(professionKey);
-                Holder<VillagerType> typeHolder = BuiltInRegistries.VILLAGER_TYPE
-                        .getOrThrow(VillagerType.PLAINS);
+                    Holder<VillagerProfession> profHolder = BuiltInRegistries.VILLAGER_PROFESSION
+                            .getOrThrow(professionKey);
+                    Holder<VillagerType> typeHolder = BuiltInRegistries.VILLAGER_TYPE
+                            .getOrThrow(VillagerType.PLAINS);
 
-                caveVillager.setupCaveVillager(level.getLevel(), profHolder, typeHolder, isCursedHouse);
+                    caveVillager.setupCaveVillager(level.getLevel(), profHolder, typeHolder, isCursedHouse);
 
-                // Если дом проклятый — присваиваем локализованную бирку "Пациент №XXXXX"
-                if (isCursedHouse) {
-                    int patientNumber = random.nextIntBetweenInclusive(10000, 99999);
-                    caveVillager.setCustomName(Component.translatable(
-                            "entity.sf_attender_mode.cave_villager.cursed_name",
-                            String.valueOf(patientNumber)));
-                    // false = имя видно при наведении прицела (как у бирки), true = светится сквозь
-                    // стены всегда
-                    caveVillager.setCustomNameVisible(false);
+                    // Если дом проклятый — присваиваем локализованную бирку "Пациент №XXXXX"
+                    if (isCursedHouse) {
+                        int patientNumber = random.nextIntBetweenInclusive(10000, 99999);
+                        caveVillager.setCustomName(Component.translatable(
+                                "entity.sf_attender_mode.cave_villager.cursed_name",
+                                String.valueOf(patientNumber)));
+                        // false = имя видно при наведении прицела (как у бирки), true = светится сквозь
+                        // стены всегда
+                        caveVillager.setCustomNameVisible(false);
+                    }
+
+                    level.addFreshEntity(caveVillager);
                 }
-
-                level.addFreshEntity(caveVillager);
             }
 
             // 40% Cursed House: 2–4 cobwebs on every floor

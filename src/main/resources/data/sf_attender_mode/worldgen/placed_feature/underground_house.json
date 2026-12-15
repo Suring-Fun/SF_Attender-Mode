@@ -2,8 +2,11 @@
   "feature": "sf_attender_mode:underground_house",
   "placement": [
     {
-      "type": "minecraft:count_on_every_layer",
-      "count": 5
+      "type": "minecraft:count",
+      "count": 16
+    },
+    {
+      "type": "minecraft:in_square"
     },
     {
       "type": "minecraft:height_range",
@@ -22,4 +25,3 @@
     }
   ]
 }
-

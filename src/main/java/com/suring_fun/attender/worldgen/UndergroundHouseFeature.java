@@ -1,8 +1,8 @@
 package com.suring_fun.attender.worldgen;
 
 import com.mojang.serialization.MapCodec;
-import com.suring_fun.attender.ModEntities;
-import com.suring_fun.attender.entity.CaveVillager;
+import com.suring_fun.attender.entity.ModEntities;
+import com.suring_fun.attender.entity.cave_villager.CaveVillager;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;

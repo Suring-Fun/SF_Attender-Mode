@@ -19,7 +19,12 @@ import net.minecraft.world.level.biome.Biome;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.suring_fun.attender.entity.CaveVillager;
+import com.suring_fun.attender.biome.blasted_wastes.BlastedWastesRegenHandler;
+import com.suring_fun.attender.block.ModBlocks;
+import com.suring_fun.attender.entity.ModEntities;
+import com.suring_fun.attender.entity.attender.AttenderMob;
+import com.suring_fun.attender.entity.cave_villager.CaveVillager;
+import com.suring_fun.attender.item.ModItems;
 import com.suring_fun.attender.loot.TowerChestPoolEntry;
 import com.suring_fun.attender.mixin.MobAccessor;
 import com.suring_fun.attender.worldgen.UndergroundHouseFeature;

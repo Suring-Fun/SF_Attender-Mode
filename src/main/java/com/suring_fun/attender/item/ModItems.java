@@ -1,4 +1,6 @@
-package com.suring_fun.attender;
+package com.suring_fun.attender.item;
+
+import com.suring_fun.attender.entity.ModEntities;
 
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.minecraft.core.Registry;

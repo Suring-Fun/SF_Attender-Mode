@@ -1,4 +1,4 @@
-package com.suring_fun.attender;
+package com.suring_fun.attender.biome.blasted_wastes;
 
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -23,6 +23,9 @@ import net.minecraft.world.phys.AABB;
 
 import java.util.Map;
 import java.util.WeakHashMap;
+
+import com.suring_fun.attender.block.ModBlocks;
+import com.suring_fun.attender.entity.ModEntities;
 
 public final class BlastedWastesRegenHandler {
     private static final int CHUNK_RADIUS = 2;

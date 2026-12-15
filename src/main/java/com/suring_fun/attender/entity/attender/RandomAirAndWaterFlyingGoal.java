@@ -1,4 +1,4 @@
-package com.suring_fun.attender;
+package com.suring_fun.attender.entity.attender;
 
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomFlyingGoal;

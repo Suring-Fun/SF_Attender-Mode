@@ -1,4 +1,4 @@
-package com.suring_fun.attender;
+package com.suring_fun.attender.entity.attender;
 
 import java.util.EnumSet;
 

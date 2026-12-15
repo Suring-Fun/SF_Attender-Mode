@@ -1,4 +1,4 @@
-package com.suring_fun.attender;
+package com.suring_fun.attender.block;
 
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.minecraft.core.Registry;

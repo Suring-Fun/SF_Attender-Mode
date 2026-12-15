@@ -1,6 +1,8 @@
-package com.suring_fun.attender;
+package com.suring_fun.attender.item;
 
 import com.mojang.datafixers.util.Pair;
+import com.suring_fun.attender.entity.ModEntities;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.Holder;

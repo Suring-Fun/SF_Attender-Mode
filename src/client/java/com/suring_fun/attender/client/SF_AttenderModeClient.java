@@ -1,6 +1,6 @@
 package com.suring_fun.attender.client;
 
-import com.suring_fun.attender.ModEntities;
+import com.suring_fun.attender.entity.ModEntities;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;

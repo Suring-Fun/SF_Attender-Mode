@@ -1,4 +1,4 @@
-package com.suring_fun.attender;
+package com.suring_fun.attender.block;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;

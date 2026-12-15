@@ -1,6 +1,10 @@
-package com.suring_fun.attender;
+package com.suring_fun.attender.entity;
 
-import com.suring_fun.attender.entity.CaveVillager;
+import com.suring_fun.attender.entity.attender.AttenderMob;
+import com.suring_fun.attender.entity.attender.EndAttenderMob;
+import com.suring_fun.attender.entity.attender.NetherAttenderMob;
+import com.suring_fun.attender.entity.attender.WaterAttenderMob;
+import com.suring_fun.attender.entity.cave_villager.CaveVillager;
 
 import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
 import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;

@@ -1,4 +1,7 @@
-package com.suring_fun.attender;
+package com.suring_fun.attender.block;
+
+import com.suring_fun.attender.entity.ModEntities;
+import com.suring_fun.attender.entity.attender.AttenderMob;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;

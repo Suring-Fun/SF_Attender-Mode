@@ -1,6 +1,8 @@
-package com.suring_fun.attender;
+package com.suring_fun.attender.biome.blasted_wastes;
 
 import com.mojang.datafixers.util.Pair;
+import com.suring_fun.attender.entity.ModEntities;
+
 import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;

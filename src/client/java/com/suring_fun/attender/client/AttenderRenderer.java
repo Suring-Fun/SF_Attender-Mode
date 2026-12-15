@@ -2,7 +2,8 @@ package com.suring_fun.attender.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import com.suring_fun.attender.AttenderMob;
+import com.suring_fun.attender.entity.attender.AttenderMob;
+
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.BlockModelRenderState;
 import net.minecraft.client.renderer.block.BlockModelResolver;

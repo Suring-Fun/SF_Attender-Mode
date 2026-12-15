@@ -1,4 +1,4 @@
-package com.suring_fun.attender.entity;
+package com.suring_fun.attender.entity.cave_villager;
 
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.minecraft.core.BlockPos;

@@ -1,6 +1,4 @@
-package com.suring_fun.attender.entity;
-
-import com.suring_fun.attender.AttenderMob;
+package com.suring_fun.attender.entity.cave_villager;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -49,6 +47,8 @@ import net.minecraft.world.phys.Vec3;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Set;
+
+import com.suring_fun.attender.entity.attender.AttenderMob;
 
 public class CaveVillager extends Villager implements RangedAttackMob {
 

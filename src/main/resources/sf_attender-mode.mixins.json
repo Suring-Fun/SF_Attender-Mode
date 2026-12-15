@@ -3,7 +3,8 @@
 	"package": "com.suring_fun.attender.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"mixins": [
-		"MobAccessor"
+		"MobAccessor",
+		"LivingEntityMilitiaMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

@@ -3,13 +3,13 @@ package com.suring_fun.attender.entity;
 import com.suring_fun.attender.AttenderMob;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -41,9 +41,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.HashSet;
@@ -86,6 +86,9 @@ public class CaveVillager extends Villager implements RangedAttackMob {
     public void setCursed(boolean cursed) {
         this.getEntityData().set(DATA_CURSED, cursed);
         if (!this.level().isClientSide()) {
+            if (!cursed) {
+                MilitiaNodeUtils.unlink(this);
+            }
             this.rebuildAiGoals();
         }
     }
@@ -102,10 +105,17 @@ public class CaveVillager extends Villager implements RangedAttackMob {
 
     @Override
     public boolean isPushable() {
-        if (this.isCursed() && this.militiaRank != 999 && this.getTarget() == null) {
+        if (this.isCursed() && MilitiaNodeUtils.getLeader(this) != null && this.getTarget() == null
+                && !this.getNavigation().isDone()) {
             return false;
         }
         return super.isPushable();
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        MilitiaNodeUtils.unlink(this);
+        super.remove(reason);
     }
 
     @Override
@@ -130,6 +140,8 @@ public class CaveVillager extends Villager implements RangedAttackMob {
 
     @Override
     public void customServerAiStep(ServerLevel level) {
+        LivingEntity leader = MilitiaNodeUtils.getLeader(this);
+
         if (this.isCursed() && this.getTarget() != null) {
             LivingEntity currentTarget = this.getTarget();
 
@@ -139,12 +151,12 @@ public class CaveVillager extends Villager implements RangedAttackMob {
             }
             // 2. "Одёргиваем" бойца: если он в строю, но ушёл дальше 10 блоков от своего
             // ведущего
-            else if (this.militiaAnchor != null && this.militiaAnchor.isAlive()) {
+            else if (leader != null && leader.isAlive()) {
                 double maxLeashDistSqr = 10.0 * 10.0;
-                if (this.distanceToSqr(this.militiaAnchor) > maxLeashDistSqr
-                        || currentTarget.distanceToSqr(this.militiaAnchor) > maxLeashDistSqr) {
+                if (this.distanceToSqr(leader) > maxLeashDistSqr
+                        || currentTarget.distanceToSqr(leader) > maxLeashDistSqr) {
                     this.setTarget(null);
-                    this.getNavigation().moveTo(this.militiaAnchor, 0.85);
+                    this.getNavigation().moveTo(leader, 0.85);
                 }
             }
         }
@@ -154,7 +166,7 @@ public class CaveVillager extends Villager implements RangedAttackMob {
             closePassedDoorsAndTrapdoors(level);
         }
 
-        if (this.getTarget() == null && this.militiaRank == 999 && (this.tickCount & 3) != 0
+        if (this.getTarget() == null && leader == null && (this.tickCount & 3) != 0
                 && level.getNearestPlayer(this, 48.0) == null) {
             return;
         }
@@ -187,10 +199,8 @@ public class CaveVillager extends Villager implements RangedAttackMob {
             this.openedPassages.add(pos.immutable());
         } else if (state.getBlock() instanceof TrapDoorBlock
                 && !state.getValue(TrapDoorBlock.OPEN)) {
-            // Toggles any hand-openable trapdoor (ignores iron trapdoors) and plays the
-            // right sound automatically
-            state.useWithoutItem(level, null, new net.minecraft.world.phys.BlockHitResult(
-                    Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false));
+            state.useWithoutItem(level, null, new BlockHitResult(
+                    Vec3.atCenterOf(pos), Direction.UP, pos, false));
             if (level.getBlockState(pos).getValue(TrapDoorBlock.OPEN)) {
                 this.openedPassages.add(pos.immutable());
             }
@@ -209,9 +219,9 @@ public class CaveVillager extends Villager implements RangedAttackMob {
             BlockState state = level.getBlockState(pos);
             if (state.getBlock() instanceof DoorBlock door && state.getValue(DoorBlock.OPEN)) {
                 door.setOpen(this, level, state, pos, false);
-            } else if (state.getBlock() instanceof TrapDoorBlock trapdoor && state.getValue(TrapDoorBlock.OPEN)) {
-                state.useWithoutItem(level, null, new net.minecraft.world.phys.BlockHitResult(
-                        Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false));
+            } else if (state.getBlock() instanceof TrapDoorBlock && state.getValue(TrapDoorBlock.OPEN)) {
+                state.useWithoutItem(level, null, new BlockHitResult(
+                        Vec3.atCenterOf(pos), Direction.UP, pos, false));
             }
             it.remove();
         }
@@ -245,8 +255,7 @@ public class CaveVillager extends Villager implements RangedAttackMob {
         // 0: Базовое выживание в воде
         this.goalSelector.addGoal(0, new FloatGoal(this));
 
-        // 1: Побег от дронов (OpenDoorGoal удалён, так как двери и люки теперь
-        // открываются напрямую в customServerAiStep)
+        // 1: Побег от дронов
         if (this.isCursed()) {
             this.goalSelector.addGoal(1, new AvoidEntityGoal<>(this, AttenderMob.class, 8.0f, 0.65, 0.8, (target) -> {
                 var attender = (AttenderMob) target;
@@ -258,13 +267,14 @@ public class CaveVillager extends Villager implements RangedAttackMob {
                 return !hasBow || attender.isDyingBrick();
             }));
         }
-        // 2: Бой (стрельба из лука или атака копьём) — перебивает тусу мгновенно
+        // 2: Бой (стрельба из лука или атака копьём) — перебивает тусу и строй
+        // мгновенно
         if (hasBow) {
             this.goalSelector.addGoal(2, new VillagerBowAttackGoal(this, 0.8, 25, 15.0f));
         } else {
             this.goalSelector.addGoal(2, new MeleeAttackGoal(this, 0.7, true));
         }
-        // 3: Построение в ополчение за игроком с оружием (цепочка)
+        // 3: Построение в ополчение за игроком с оружием (двусвязный список)
         if (this.isCursed()) {
             this.goalSelector.addGoal(3, new FollowArmedMilitiaGoal(this, 0.75, 12.0, 2.0, 20));
         }
@@ -288,8 +298,9 @@ public class CaveVillager extends Villager implements RangedAttackMob {
                             return !villager.isCursed();
                         if (target instanceof Player player)
                             return !hasWeaponInAnyHand(player);
-                        if (this.militiaAnchor != null && this.militiaAnchor.isAlive()) {
-                            if (target.distanceToSqr(this.militiaAnchor) > 81.0) {
+                        LivingEntity leader = MilitiaNodeUtils.getLeader(this);
+                        if (leader != null && leader.isAlive()) {
+                            if (target.distanceToSqr(leader) > 81.0) {
                                 return false;
                             }
                         }
@@ -307,44 +318,6 @@ public class CaveVillager extends Villager implements RangedAttackMob {
                         return !att.isDyingBrick();
                     }));
         }
-    }
-
-    // Поля для построения в цепочку ополчения
-    private int militiaRank = 999;
-    private LivingEntity militiaAnchor = null;
-    private CaveVillager militiaFollower = null;
-
-    public int getMilitiaRank() {
-        return this.militiaRank;
-    }
-
-    public void setMilitiaRank(int rank) {
-        this.militiaRank = rank;
-    }
-
-    public LivingEntity getMilitiaAnchor() {
-        return this.militiaAnchor;
-    }
-
-    public void setMilitiaAnchor(LivingEntity anchor) {
-        this.militiaAnchor = anchor;
-    }
-
-    public CaveVillager getMilitiaFollower() {
-        return this.militiaFollower;
-    }
-
-    public void setMilitiaFollower(CaveVillager follower) {
-        this.militiaFollower = follower;
-    }
-
-    public boolean isFollowerSlotFree(CaveVillager candidate) {
-        if (this.militiaFollower == null || this.militiaFollower == candidate) {
-            return true;
-        }
-        return !this.militiaFollower.isAlive()
-                || !this.militiaFollower.isCursed()
-                || this.militiaFollower.getMilitiaAnchor() != this;
     }
 
     public static boolean hasWeaponInAnyHand(Player player) {

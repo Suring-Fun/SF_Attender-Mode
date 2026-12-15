@@ -180,7 +180,11 @@ public class FollowArmedMilitiaGoal extends Goal {
         double distSqr = this.villager.distanceToSqr(this.anchor);
         double stopDistSqr = this.stopDistance * this.stopDistance;
 
-        if (distSqr > stopDistSqr) {
+        // Не прерываем движение в прыжке над ямой или на лестнице, даже если уже вошли
+        // в радиус stopDistance
+        boolean mustFinishMovement = !this.villager.onGround() || this.villager.onClimbable();
+
+        if (distSqr > stopDistSqr || mustFinishMovement) {
             if (--this.repathCooldown <= 0 || this.villager.getNavigation().isDone()) {
                 this.repathCooldown = 4;
                 this.villager.getNavigation().moveTo(this.anchor, this.speedModifier);

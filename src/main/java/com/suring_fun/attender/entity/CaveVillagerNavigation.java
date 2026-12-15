@@ -101,6 +101,36 @@ public class CaveVillagerNavigation extends PathNavigation {
 
         this.mob.getMoveControl().setWantedPosition(targetX, targetY, targetZ, this.speedModifier);
 
+        // Если текущий отрезок маршрута — прыжок через яму в 1 блок (расстояние между
+        // узлами ~2 блока)
+        int currIdx = this.path.getNextNodeIndex();
+        if (currIdx > 0 && this.mob.onGround()) {
+            Node prevNode = this.path.getNode(currIdx - 1);
+            Node currNode = this.path.getNode(currIdx);
+            int spanX = Math.abs(currNode.x - prevNode.x);
+            int spanZ = Math.abs(currNode.z - prevNode.z);
+
+            if ((spanX == 2 && spanZ == 0) || (spanX == 0 && spanZ == 2)) {
+                double distToEdge = Math.hypot(
+                        (prevNode.x + 0.5) - this.mob.getX(),
+                        (prevNode.z + 0.5) - this.mob.getZ());
+
+                // Прыгаем, когда подошли к краю стартового блока (от 0.25 до 0.85 блока от
+                // центра стартового узла)
+                if (distToEdge >= 0.25 && 0.95 >= distToEdge) {
+                    this.mob.getJumpControl().jump();
+
+                    double dirX = targetX - this.mob.getX();
+                    double dirZ = targetZ - this.mob.getZ();
+                    double len = Math.hypot(dirX, dirZ);
+                    if (len > 0.05) {
+                        Vec3 vel = this.mob.getDeltaMovement();
+                        this.mob.setDeltaMovement((dirX / len) * 0.26, vel.y, (dirZ / len) * 0.26);
+                    }
+                }
+            }
+        }
+
         BlockPos mobPos = this.mob.blockPosition();
         BlockState currentState = this.level.getBlockState(mobPos);
         BlockState belowState = this.level.getBlockState(mobPos.below());
@@ -153,6 +183,47 @@ public class CaveVillagerNavigation extends PathNavigation {
     }
 
     private static class ClimbableWalkNodeEvaluator extends WalkNodeEvaluator {
+
+        private boolean canJumpAcrossGap(int startX, int y, int startZ, int midX, int midZ, int landX, int landZ) {
+            BlockPos startBelow = new BlockPos(startX, y - 1, startZ);
+            // 1. Прыгать можно только с твёрдого пола
+            if (this.currentContext.getBlockState(startBelow).getCollisionShape(this.currentContext.level(), startBelow)
+                    .isEmpty()) {
+                return false;
+            }
+
+            BlockPos midFoot = new BlockPos(midX, y, midZ);
+            BlockPos midBelow = new BlockPos(midX, y - 1, midZ);
+            // 2. Посередине должна быть именно ямка (нет пола под ногами, иначе это обычный
+            // шаг по земле)
+            if (!this.currentContext.getBlockState(midBelow).getCollisionShape(this.currentContext.level(), midBelow)
+                    .isEmpty()) {
+                return false;
+            }
+            // Не прыгаем над лавой или огнём
+            if (!this.currentContext.getBlockState(midBelow).getFluidState().isEmpty()) {
+                return false;
+            }
+
+            BlockPos landFoot = new BlockPos(landX, y, landZ);
+            BlockPos landBelow = new BlockPos(landX, y - 1, landZ);
+            // 3. На месте приземления должен быть твёрдый пол
+            if (this.currentContext.getBlockState(landBelow).getCollisionShape(this.currentContext.level(), landBelow)
+                    .isEmpty()) {
+                return false;
+            }
+
+            // 4. Проверяем потолок высотой 3 блока на старте, над ямой и при приземлении
+            // (чтобы при прыжке не стукнуться головой)
+            return isJumpHeadroomClear(startX, y, startZ)
+                    && isJumpHeadroomClear(midX, y, midZ)
+                    && isJumpHeadroomClear(landX, y, landZ);
+        }
+
+        private boolean isJumpHeadroomClear(int x, int y, int z) {
+            BlockPos base = new BlockPos(x, y, z);
+            return isPassableBlock(base) && isPassableBlock(base.above()) && isPassableBlock(base.above(2));
+        }
 
         @Override
         public PathType getPathType(PathfindingContext context, int x, int y, int z) {
@@ -221,6 +292,29 @@ public class CaveVillagerNavigation extends PathNavigation {
                         downNode.type = PathType.WALKABLE;
                         downNode.costMalus = 0.0F; // Сбрасываем штраф воздуха
                         outputArray[count++] = downNode;
+                    }
+                }
+            }
+
+            // Паркур: прыжок через ямку шириной в 1 блок по 4 сторонам света
+            int[][] cardinals = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+            for (int[] dir : cardinals) {
+                if (count >= outputArray.length) {
+                    break;
+                }
+                int midX = node.x + dir[0];
+                int midZ = node.z + dir[1];
+                int landX = node.x + dir[0] * 2;
+                int landZ = node.z + dir[1] * 2;
+
+                if (canJumpAcrossGap(node.x, node.y, node.z, midX, midZ, landX, landZ)) {
+                    Node jumpNode = this.getNode(landX, node.y, landZ);
+                    if (jumpNode != null && !jumpNode.closed) {
+                        jumpNode.type = PathType.WALKABLE;
+                        // Небольшой штраф (1.5F), чтобы житель предпочитал ровный пол в обход, но
+                        // прыгал, если яма на пути
+                        jumpNode.costMalus = 1.5F;
+                        outputArray[count++] = jumpNode;
                     }
                 }
             }

@@ -19,6 +19,7 @@ import net.minecraft.world.level.biome.Biome;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.suring_fun.attender.entity.CaveVillager;
 import com.suring_fun.attender.loot.TowerChestPoolEntry;
 import com.suring_fun.attender.mixin.MobAccessor;
 import com.suring_fun.attender.worldgen.UndergroundHouseFeature;
@@ -67,7 +68,7 @@ public class SF_AttenderMode implements ModInitializer {
 				TowerChestPoolEntry.CODEC);
 
 		ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
-			if (entity instanceof PathfinderMob mob) {
+			if (entity instanceof PathfinderMob mob && !(entity instanceof CaveVillager)) {
 				// 1. Flee when an Attender is fusing or falling as a brick
 				((MobAccessor) mob).sf_getGoalSelector().addGoal(1, new AvoidEntityGoal<>(
 						mob,

@@ -143,24 +143,32 @@ public class CaveVillager extends Villager implements RangedAttackMob {
         this.goalSelector.addGoal(1, new OpenDoorGoal(this, true));
 
         // 1: Побег от дронов (только у мирных жителей без лука)
-        if (!this.isCursed() && !hasBow) {
-            this.goalSelector.addGoal(1, new AvoidEntityGoal<>(this, AttenderMob.class, 8.0f, 0.65, 0.8));
+        if (this.isCursed()) {
+            this.goalSelector.addGoal(1, new AvoidEntityGoal<>(this, AttenderMob.class, 8.0f, 0.65, 0.8, (target) -> {
+                var attender = (AttenderMob)target;
+                return attender.isDyingBrick();
+            }));
+        } else {
+            this.goalSelector.addGoal(1, new AvoidEntityGoal<>(this, AttenderMob.class, 8.0f, 0.65, 0.8, (target) -> {
+                var attender = (AttenderMob)target;
+                return !hasBow || attender.isDyingBrick();
+            }));
         }
 
         // 2: Бой (стрельба из лука или атака копьём) — перебивает тусу мгновенно
         if (hasBow) {
-            this.goalSelector.addGoal(2, new VillagerBowAttackGoal<CaveVillager>(this, 0.6, 25, 15.0f));
+            this.goalSelector.addGoal(2, new VillagerBowAttackGoal<CaveVillager>(this, 0.8, 25, 15.0f));
         } else {
             this.goalSelector.addGoal(2, new MeleeAttackGoal(this, 0.7, true));
         }
 
         // 3: "Вечная туса" — взаимодействие со случайными блоками в радиусе 5x5x5
-        this.goalSelector.addGoal(3, new InteractWithRandomBlockGoal(this));
+        this.goalSelector.addGoal(4, new InteractWithRandomBlockGoal(this));
 
         // 4–5: Взгляд на игрока и фоновое брожение, когда рядом нет интересных блоков
-        this.goalSelector.addGoal(4, new LookAtPlayerGoal(this, Player.class, 8.0f));
-        this.goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.45, 0.004f));
-        this.goalSelector.addGoal(6, new RandomLookAroundGoal(this));
+        this.goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8.0f));
+        this.goalSelector.addGoal(6, new WaterAvoidingRandomStrollGoal(this, 0.45, 0.004f));
+        this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
 
         // --- ВЫБОР ЦЕЛЕЙ (targetSelector) ---
         this.targetSelector.addGoal(1, new HurtByTargetGoal(this, CaveVillager.class).setAlertOthers());
@@ -186,7 +194,10 @@ public class CaveVillager extends Villager implements RangedAttackMob {
                     15,
                     true,
                     false,
-                    null));
+                    (target, level) -> {
+                        var att = (AttenderMob) target;
+                        return !att.isDyingBrick();
+                    }));
         }
     }
 

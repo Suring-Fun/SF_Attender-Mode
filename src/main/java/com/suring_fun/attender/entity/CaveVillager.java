@@ -4,12 +4,14 @@ import com.mojang.serialization.Dynamic;
 import com.suring_fun.attender.AttenderMob;
 
 import net.fabricmc.fabric.api.resource.v1.reloader.ResourceReloaderKeys.Server;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -30,6 +32,7 @@ import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerData;
@@ -41,6 +44,10 @@ import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.pathfinder.PathFinder;
+import net.minecraft.world.level.pathfinder.PathType;
+import net.minecraft.world.level.pathfinder.PathfindingContext;
+import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
@@ -53,9 +60,53 @@ public class CaveVillager extends Villager implements RangedAttackMob {
 
     public CaveVillager(EntityType<? extends Villager> type, Level level) {
         super(type, level);
-        if (this.getNavigation() instanceof GroundPathNavigation groundNav) {
-            groundNav.setCanOpenDoors(true);
-        }
+    }
+
+    @Override
+    protected PathNavigation createNavigation(Level level) {
+        GroundPathNavigation nav = new GroundPathNavigation(this, level) {
+            @Override
+            protected PathFinder createPathFinder(int maxVisitedNodes) {
+                this.nodeEvaluator = new WalkNodeEvaluator() {
+                    @Override
+                    public PathType getPathType(PathfindingContext context, int x, int y, int z) {
+                        BlockPos pos = new BlockPos(x, y, z);
+                        var state = context.getBlockState(pos);
+
+                        // Проверяем: рельсы, трава/цветы/кнопки (без коллизии) или тонкий ковёр (высота
+                        // <= 0.125)
+                        boolean isPassableFloorDecor = state.is(BlockTags.RAILS)
+                                || (!state.isAir()
+                                        && state.getFluidState().isEmpty()
+                                        && isFlatOrNoCollision(context, pos, state));
+
+                        if (isPassableFloorDecor) {
+                            BlockPos belowPos = pos.below();
+                            var belowState = context.getBlockState(belowPos);
+                            // Если под декором твёрдый пол — считаем клетку полностью проходимой (WALKABLE)
+                            if (!belowState.getCollisionShape(context.level(), belowPos).isEmpty()) {
+                                return PathType.WALKABLE;
+                            }
+                            return PathType.OPEN;
+                        }
+                        return super.getPathType(context, x, y, z);
+                    }
+
+                    private boolean isFlatOrNoCollision(PathfindingContext context, BlockPos pos,
+                            net.minecraft.world.level.block.state.BlockState state) {
+                        var shape = state.getCollisionShape(context.level(), pos);
+                        return shape.isEmpty() || 0.15 >= shape.max(net.minecraft.core.Direction.Axis.Y);
+                    }
+                };
+                this.nodeEvaluator.setCanPassDoors(true);
+                this.nodeEvaluator.setCanOpenDoors(true);
+                this.nodeEvaluator.setCanFloat(true);
+                return new PathFinder(this.nodeEvaluator, maxVisitedNodes);
+            }
+        };
+        nav.setCanOpenDoors(true);
+        nav.setCanFloat(true);
+        return nav;
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -89,25 +140,35 @@ public class CaveVillager extends Villager implements RangedAttackMob {
     }
 
     @Override
+    public int getMaxFallDistance() {
+        return 1;
+    }
+
+    @Override
     public void customServerAiStep(ServerLevel level) {
-        // Сбрасываем агрессию проклятого жителя, если игрок взял в руку меч
-        if (this.isCursed() && this.getTarget() instanceof Player player && hasWeaponInAnyHand(player)) {
-            this.setTarget(null);
+        if (this.isCursed() && this.getTarget() != null) {
+            LivingEntity currentTarget = this.getTarget();
+
+            // 1. Сбрасываем агрессию, если игрок взял в руку оружие
+            if (currentTarget instanceof Player player && hasWeaponInAnyHand(player)) {
+                this.setTarget(null);
+            }
+            // 2. "Одёргиваем" бойца: если он в строю, но ушёл дальше 10 блоков от своего
+            // ведущего (или цель убежала далеко от строя)
+            else if (this.militiaAnchor != null && this.militiaAnchor.isAlive()) {
+                double maxLeashDistSqr = 10.0 * 10.0; // Радиус, за который нельзя выбегать из строя
+                if (this.distanceToSqr(this.militiaAnchor) > maxLeashDistSqr
+                        || currentTarget.distanceToSqr(this.militiaAnchor) > maxLeashDistSqr) {
+                    this.setTarget(null);
+                    this.getNavigation().moveTo(this.militiaAnchor, 0.85); // Сразу разворачиваем к строю
+                }
+            }
         }
 
-        // Вызываем базовый AI-шаг Mob (GoalSelector + TargetSelector) без тяжелого
-        // villagerBrain!
-        // Если рядом (в радиусе 48 блоков) нет игроков и нет цели — тикаем в 4 раза
-        // реже
-        if (this.getTarget() == null && (this.tickCount & 3) != 0 && level.getNearestPlayer(this, 48.0) == null) {
+        if (this.getTarget() == null && this.militiaRank == 999 && (this.tickCount & 3) != 0
+                && level.getNearestPlayer(this, 48.0) == null) {
             return;
         }
-
-        // В 26.3 у Villager в customServerAiStep крутится только villagerBrain и ресток
-        // торгов.
-        // Если нужен автоматический ресток торгов раз в день, можно вызывать restock()
-        // по таймеру,
-        // а сам тяжелый villagerBrain мы просто не запускаем!
     }
 
     private long lastRestockTime = 0L;
@@ -145,12 +206,12 @@ public class CaveVillager extends Villager implements RangedAttackMob {
         // 1: Побег от дронов (только у мирных жителей без лука)
         if (this.isCursed()) {
             this.goalSelector.addGoal(1, new AvoidEntityGoal<>(this, AttenderMob.class, 8.0f, 0.65, 0.8, (target) -> {
-                var attender = (AttenderMob)target;
+                var attender = (AttenderMob) target;
                 return attender.isDyingBrick();
             }));
         } else {
             this.goalSelector.addGoal(1, new AvoidEntityGoal<>(this, AttenderMob.class, 8.0f, 0.65, 0.8, (target) -> {
-                var attender = (AttenderMob)target;
+                var attender = (AttenderMob) target;
                 return !hasBow || attender.isDyingBrick();
             }));
         }
@@ -160,6 +221,11 @@ public class CaveVillager extends Villager implements RangedAttackMob {
             this.goalSelector.addGoal(2, new VillagerBowAttackGoal<CaveVillager>(this, 0.8, 25, 15.0f));
         } else {
             this.goalSelector.addGoal(2, new MeleeAttackGoal(this, 0.7, true));
+        }
+
+        // 3: Построение в ополчение за игроком с оружием (цепочка)
+        if (this.isCursed()) {
+            this.goalSelector.addGoal(3, new FollowArmedMilitiaGoal(this, 0.75, 12.0, 2.0, 20));
         }
 
         // 3: "Вечная туса" — взаимодействие со случайными блоками в радиусе 5x5x5
@@ -181,10 +247,18 @@ public class CaveVillager extends Villager implements RangedAttackMob {
                     true,
                     false,
                     (target, level) -> {
-                        if (target instanceof CaveVillager)
-                            return false;
+                        if (target instanceof CaveVillager villager)
+                            return !villager.isCursed();
                         if (target instanceof Player player)
                             return !hasWeaponInAnyHand(player);
+
+                        // Если боец идёт в ополчении — не агримся на врагов, которые дальше 9 блоков от
+                        // нашего ведущего
+                        if (this.militiaAnchor != null && this.militiaAnchor.isAlive()) {
+                            if (target.distanceToSqr(this.militiaAnchor) > 81.0) {
+                                return false;
+                            }
+                        }
                         return true;
                     }));
         } else if (hasBow) {
@@ -201,7 +275,47 @@ public class CaveVillager extends Villager implements RangedAttackMob {
         }
     }
 
-    private static boolean hasWeaponInAnyHand(Player player) {
+    // Поля для построения в цепочку ополчения
+    private int militiaRank = 999;
+    private net.minecraft.world.entity.LivingEntity militiaAnchor = null;
+    private CaveVillager militiaFollower = null;
+
+    public int getMilitiaRank() {
+        return this.militiaRank;
+    }
+
+    public void setMilitiaRank(int rank) {
+        this.militiaRank = rank;
+    }
+
+    public net.minecraft.world.entity.LivingEntity getMilitiaAnchor() {
+        return this.militiaAnchor;
+    }
+
+    public void setMilitiaAnchor(net.minecraft.world.entity.LivingEntity anchor) {
+        this.militiaAnchor = anchor;
+    }
+
+    public CaveVillager getMilitiaFollower() {
+        return this.militiaFollower;
+    }
+
+    public void setMilitiaFollower(CaveVillager follower) {
+        this.militiaFollower = follower;
+    }
+
+    public boolean isFollowerSlotFree(CaveVillager candidate) {
+        if (this.militiaFollower == null || this.militiaFollower == candidate) {
+            return true;
+        }
+        // Слот свободен, если прошлый ведомый погиб, перестал быть проклятым или ушёл
+        // за другим
+        return !this.militiaFollower.isAlive()
+                || !this.militiaFollower.isCursed()
+                || this.militiaFollower.getMilitiaAnchor() != this;
+    }
+
+    public static boolean hasWeaponInAnyHand(Player player) {
         return isMeleeWeapon(player.getMainHandItem())
                 || isMeleeWeapon(player.getOffhandItem());
     }

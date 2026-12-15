@@ -2,16 +2,19 @@
 	"schemaVersion": 1,
 	"id": "sf_attender_mode",
 	"version": "${version}",
-	"name": "SF_Attender Mode",
-	"description": "This is an example description! Tell everyone what your mod is about!",
+		"name": "SF_Attender Mode",
+	"description": "Flying living blocks, aerial mounts, self-healing wastelands, and subterranean cities with armed Cave Villagers.",
 	"authors": [
-		"Me!"
+		"suring_fun"
 	],
+	"contributors": [
+		"Fool."
+	],
+	"license": "MIT",
 	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
+		"homepage": "https://github.com/Suring-Fun/SF_Attender-Mode",
+		"sources": "https://github.com/Suring-Fun/SF_Attender-Mode"
 	},
-	"license": "CC0-1.0",
 	"icon": "assets/sf_attender_mode/icon.png",
 	"environment": "*",
 	"entrypoints": {

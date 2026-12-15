@@ -100,7 +100,8 @@ public class CaveVillager extends Villager implements RangedAttackMob {
 
     @Override
     public int getMaxFallDistance() {
-        return 1;
+        return 2; // Урон от падения идёт только с 4 блоков; значение 2 позволяет спокойно сойти с
+                  // забора (1.5 блока), но запрещает прыгать с обрывов
     }
 
     @Override

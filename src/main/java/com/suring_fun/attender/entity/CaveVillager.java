@@ -1,9 +1,7 @@
 package com.suring_fun.attender.entity;
 
-import com.mojang.serialization.Dynamic;
 import com.suring_fun.attender.AttenderMob;
 
-import net.fabricmc.fabric.api.resource.v1.reloader.ResourceReloaderKeys.Server;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -11,27 +9,23 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.tags.BlockTags;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.AvoidEntityGoal;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
-import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
-import net.minecraft.world.entity.ai.goal.RangedBowAttackGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
-import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -44,19 +38,25 @@ import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.pathfinder.PathFinder;
-import net.minecraft.world.level.pathfinder.PathType;
-import net.minecraft.world.level.pathfinder.PathfindingContext;
-import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.phys.Vec3;
 
-import java.util.List;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Set;
 
 public class CaveVillager extends Villager implements RangedAttackMob {
 
     private static final EntityDataAccessor<Boolean> DATA_CURSED = SynchedEntityData.defineId(
             CaveVillager.class, EntityDataSerializers.BOOLEAN);
+
+    // Запоминаем открытые этим жителем двери и люки, чтобы закрыть их за спиной
+    private final Set<BlockPos> openedPassages = new HashSet<>();
 
     public CaveVillager(EntityType<? extends Villager> type, Level level) {
         super(type, level);
@@ -64,49 +64,7 @@ public class CaveVillager extends Villager implements RangedAttackMob {
 
     @Override
     protected PathNavigation createNavigation(Level level) {
-        GroundPathNavigation nav = new GroundPathNavigation(this, level) {
-            @Override
-            protected PathFinder createPathFinder(int maxVisitedNodes) {
-                this.nodeEvaluator = new WalkNodeEvaluator() {
-                    @Override
-                    public PathType getPathType(PathfindingContext context, int x, int y, int z) {
-                        BlockPos pos = new BlockPos(x, y, z);
-                        var state = context.getBlockState(pos);
-
-                        // Проверяем: рельсы, трава/цветы/кнопки (без коллизии) или тонкий ковёр (высота
-                        // <= 0.125)
-                        boolean isPassableFloorDecor = state.is(BlockTags.RAILS)
-                                || (!state.isAir()
-                                        && state.getFluidState().isEmpty()
-                                        && isFlatOrNoCollision(context, pos, state));
-
-                        if (isPassableFloorDecor) {
-                            BlockPos belowPos = pos.below();
-                            var belowState = context.getBlockState(belowPos);
-                            // Если под декором твёрдый пол — считаем клетку полностью проходимой (WALKABLE)
-                            if (!belowState.getCollisionShape(context.level(), belowPos).isEmpty()) {
-                                return PathType.WALKABLE;
-                            }
-                            return PathType.OPEN;
-                        }
-                        return super.getPathType(context, x, y, z);
-                    }
-
-                    private boolean isFlatOrNoCollision(PathfindingContext context, BlockPos pos,
-                            net.minecraft.world.level.block.state.BlockState state) {
-                        var shape = state.getCollisionShape(context.level(), pos);
-                        return shape.isEmpty() || 0.15 >= shape.max(net.minecraft.core.Direction.Axis.Y);
-                    }
-                };
-                this.nodeEvaluator.setCanPassDoors(true);
-                this.nodeEvaluator.setCanOpenDoors(true);
-                this.nodeEvaluator.setCanFloat(true);
-                return new PathFinder(this.nodeEvaluator, maxVisitedNodes);
-            }
-        };
-        nav.setCanOpenDoors(true);
-        nav.setCanFloat(true);
-        return nav;
+        return new CaveVillagerNavigation(this, level);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -132,8 +90,6 @@ public class CaveVillager extends Villager implements RangedAttackMob {
         }
     }
 
-    // Заглушаем ванильный Brain: не регистрируем расписания, поиск кроватей и
-    // станков
     @Override
     public void refreshBrain(ServerLevel level) {
         // Пусто — ванильные AI-пакеты жителя не загружаются
@@ -142,6 +98,34 @@ public class CaveVillager extends Villager implements RangedAttackMob {
     @Override
     public int getMaxFallDistance() {
         return 1;
+    }
+
+    @Override
+    public boolean isPushable() {
+        if (this.isCursed() && this.militiaRank != 999 && this.getTarget() == null) {
+            return false;
+        }
+        return super.isPushable();
+    }
+
+    @Override
+    public void travel(Vec3 travelVector) {
+        if (this.isEffectiveAi() && this.getNavigation() instanceof CaveVillagerNavigation nav) {
+            Vec3 ladderVel = nav.getLadderClimbVelocity();
+            if (ladderVel != null) {
+                super.travel(travelVector);
+                this.setDeltaMovement(ladderVel);
+                this.fallDistance = 0.0F;
+
+                // Если на выходе с лестницы упёрлись ногами в бортик верхнего блока —
+                // перепрыгиваем на пол
+                if (this.horizontalCollision && ladderVel.y >= 0.0) {
+                    this.getJumpControl().jump();
+                }
+                return;
+            }
+        }
+        super.travel(travelVector);
     }
 
     @Override
@@ -154,20 +138,82 @@ public class CaveVillager extends Villager implements RangedAttackMob {
                 this.setTarget(null);
             }
             // 2. "Одёргиваем" бойца: если он в строю, но ушёл дальше 10 блоков от своего
-            // ведущего (или цель убежала далеко от строя)
+            // ведущего
             else if (this.militiaAnchor != null && this.militiaAnchor.isAlive()) {
-                double maxLeashDistSqr = 10.0 * 10.0; // Радиус, за который нельзя выбегать из строя
+                double maxLeashDistSqr = 10.0 * 10.0;
                 if (this.distanceToSqr(this.militiaAnchor) > maxLeashDistSqr
                         || currentTarget.distanceToSqr(this.militiaAnchor) > maxLeashDistSqr) {
                     this.setTarget(null);
-                    this.getNavigation().moveTo(this.militiaAnchor, 0.85); // Сразу разворачиваем к строю
+                    this.getNavigation().moveTo(this.militiaAnchor, 0.85);
                 }
             }
+        }
+
+        // Всегда обновляем закрытие ранее открытых дверей/люков, даже в режиме сна
+        if (!this.openedPassages.isEmpty()) {
+            closePassedDoorsAndTrapdoors(level);
         }
 
         if (this.getTarget() == null && this.militiaRank == 999 && (this.tickCount & 3) != 0
                 && level.getNearestPlayer(this, 48.0) == null) {
             return;
+        }
+
+        // Открываем двери и люки на пути движения или на лестнице
+        if (!this.getNavigation().isDone() || this.onClimbable()) {
+            openDoorsAndTrapdoorsNearby(level);
+        }
+    }
+
+    private void openDoorsAndTrapdoorsNearby(ServerLevel level) {
+        BlockPos center = this.blockPosition();
+        BlockPos front = center.relative(this.getDirection());
+
+        for (int dy = -1; 2 >= dy; dy++) {
+            tryOpenPassageAt(level, center.above(dy));
+            if (1 >= dy) {
+                tryOpenPassageAt(level, front.above(dy));
+            }
+        }
+    }
+
+    private void tryOpenPassageAt(ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+
+        if (state.getBlock() instanceof DoorBlock door
+                && door.type().canOpenByHand()
+                && !state.getValue(DoorBlock.OPEN)) {
+            door.setOpen(this, level, state, pos, true);
+            this.openedPassages.add(pos.immutable());
+        } else if (state.getBlock() instanceof TrapDoorBlock
+                && !state.getValue(TrapDoorBlock.OPEN)) {
+            // Toggles any hand-openable trapdoor (ignores iron trapdoors) and plays the
+            // right sound automatically
+            state.useWithoutItem(level, null, new net.minecraft.world.phys.BlockHitResult(
+                    Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false));
+            if (level.getBlockState(pos).getValue(TrapDoorBlock.OPEN)) {
+                this.openedPassages.add(pos.immutable());
+            }
+        }
+    }
+
+    private void closePassedDoorsAndTrapdoors(ServerLevel level) {
+        Iterator<BlockPos> it = this.openedPassages.iterator();
+        while (it.hasNext()) {
+            BlockPos pos = it.next();
+            // Ждём, пока житель отойдёт минимум на 2.2 блока от двери/люка
+            if (4.84 > this.distanceToSqr(Vec3.atCenterOf(pos))) {
+                continue;
+            }
+
+            BlockState state = level.getBlockState(pos);
+            if (state.getBlock() instanceof DoorBlock door && state.getValue(DoorBlock.OPEN)) {
+                door.setOpen(this, level, state, pos, false);
+            } else if (state.getBlock() instanceof TrapDoorBlock trapdoor && state.getValue(TrapDoorBlock.OPEN)) {
+                state.useWithoutItem(level, null, new net.minecraft.world.phys.BlockHitResult(
+                        Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false));
+            }
+            it.remove();
         }
     }
 
@@ -177,7 +223,6 @@ public class CaveVillager extends Villager implements RangedAttackMob {
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (!this.level().isClientSide() && this.isAlive() && !this.isTrading()) {
             long currentTime = this.level().getGameTime();
-            // Обновляем товары раз в 10 минут (12 000 тиков), если игрок открыл торговлю
             if (currentTime - this.lastRestockTime >= 12000L) {
                 this.restock();
                 this.lastRestockTime = currentTime;
@@ -200,10 +245,8 @@ public class CaveVillager extends Villager implements RangedAttackMob {
         // 0: Базовое выживание в воде
         this.goalSelector.addGoal(0, new FloatGoal(this));
 
-        // 1: Умение открывать и закрывать за собой двери при ходьбе
-        this.goalSelector.addGoal(1, new OpenDoorGoal(this, true));
-
-        // 1: Побег от дронов (только у мирных жителей без лука)
+        // 1: Побег от дронов (OpenDoorGoal удалён, так как двери и люки теперь
+        // открываются напрямую в customServerAiStep)
         if (this.isCursed()) {
             this.goalSelector.addGoal(1, new AvoidEntityGoal<>(this, AttenderMob.class, 8.0f, 0.65, 0.8, (target) -> {
                 var attender = (AttenderMob) target;
@@ -215,30 +258,24 @@ public class CaveVillager extends Villager implements RangedAttackMob {
                 return !hasBow || attender.isDyingBrick();
             }));
         }
-
         // 2: Бой (стрельба из лука или атака копьём) — перебивает тусу мгновенно
         if (hasBow) {
-            this.goalSelector.addGoal(2, new VillagerBowAttackGoal<CaveVillager>(this, 0.8, 25, 15.0f));
+            this.goalSelector.addGoal(2, new VillagerBowAttackGoal(this, 0.8, 25, 15.0f));
         } else {
             this.goalSelector.addGoal(2, new MeleeAttackGoal(this, 0.7, true));
         }
-
         // 3: Построение в ополчение за игроком с оружием (цепочка)
         if (this.isCursed()) {
             this.goalSelector.addGoal(3, new FollowArmedMilitiaGoal(this, 0.75, 12.0, 2.0, 20));
         }
-
-        // 3: "Вечная туса" — взаимодействие со случайными блоками в радиусе 5x5x5
+        // 4: "Вечная туса" — взаимодействие со случайными блоками в радиусе 5x5x5
         this.goalSelector.addGoal(4, new InteractWithRandomBlockGoal(this));
-
-        // 4–5: Взгляд на игрока и фоновое брожение, когда рядом нет интересных блоков
+        // 5–7: Взгляд на игрока и фоновое брожение
         this.goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8.0f));
         this.goalSelector.addGoal(6, new WaterAvoidingRandomStrollGoal(this, 0.45, 0.004f));
         this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
-
         // --- ВЫБОР ЦЕЛЕЙ (targetSelector) ---
         this.targetSelector.addGoal(1, new HurtByTargetGoal(this, CaveVillager.class).setAlertOthers());
-
         if (this.isCursed()) {
             this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(
                     this,
@@ -251,9 +288,6 @@ public class CaveVillager extends Villager implements RangedAttackMob {
                             return !villager.isCursed();
                         if (target instanceof Player player)
                             return !hasWeaponInAnyHand(player);
-
-                        // Если боец идёт в ополчении — не агримся на врагов, которые дальше 9 блоков от
-                        // нашего ведущего
                         if (this.militiaAnchor != null && this.militiaAnchor.isAlive()) {
                             if (target.distanceToSqr(this.militiaAnchor) > 81.0) {
                                 return false;
@@ -277,7 +311,7 @@ public class CaveVillager extends Villager implements RangedAttackMob {
 
     // Поля для построения в цепочку ополчения
     private int militiaRank = 999;
-    private net.minecraft.world.entity.LivingEntity militiaAnchor = null;
+    private LivingEntity militiaAnchor = null;
     private CaveVillager militiaFollower = null;
 
     public int getMilitiaRank() {
@@ -288,11 +322,11 @@ public class CaveVillager extends Villager implements RangedAttackMob {
         this.militiaRank = rank;
     }
 
-    public net.minecraft.world.entity.LivingEntity getMilitiaAnchor() {
+    public LivingEntity getMilitiaAnchor() {
         return this.militiaAnchor;
     }
 
-    public void setMilitiaAnchor(net.minecraft.world.entity.LivingEntity anchor) {
+    public void setMilitiaAnchor(LivingEntity anchor) {
         this.militiaAnchor = anchor;
     }
 
@@ -308,8 +342,6 @@ public class CaveVillager extends Villager implements RangedAttackMob {
         if (this.militiaFollower == null || this.militiaFollower == candidate) {
             return true;
         }
-        // Слот свободен, если прошлый ведомый погиб, перестал быть проклятым или ушёл
-        // за другим
         return !this.militiaFollower.isAlive()
                 || !this.militiaFollower.isCursed()
                 || this.militiaFollower.getMilitiaAnchor() != this;
@@ -324,57 +356,41 @@ public class CaveVillager extends Villager implements RangedAttackMob {
         if (stack.isEmpty()) {
             return false;
         }
-        // Охватывает все мечи, топоры, копья, булавы и трезубцы (включая модовые)
         return stack.is(ItemTags.WEAPON_ENCHANTABLE)
                 || stack.is(ItemTags.SHARP_WEAPON_ENCHANTABLE)
                 || stack.is(ItemTags.SWORDS)
                 || stack.is(ItemTags.AXES);
     }
 
-    // Реализация стрельбы из лука для RangedBowAttackGoal
     @Override
     public void performRangedAttack(LivingEntity target, float velocity) {
         ItemStack bow = this.getItemInHand(ProjectileUtil.getWeaponHoldingHand(this, Items.BOW));
         ItemStack arrowStack = new ItemStack(Items.ARROW);
         AbstractArrow arrow = ProjectileUtil.getMobArrow(this, arrowStack, velocity, bow);
-
         double dx = target.getX() - this.getX();
         double dy = target.getY(0.3333333333333333) - arrow.getY();
         double dz = target.getZ() - this.getZ();
         double dist = Math.sqrt(dx * dx + dz * dz);
-
         arrow.shoot(dx, dy + dist * 0.2, dz, 1.6f, 10.0f);
         this.playSound(SoundEvents.SKELETON_SHOOT, 1.0f, 1.0f / (this.getRandom().nextFloat() * 0.4f + 0.8f));
         this.level().addFreshEntity(arrow);
     }
 
-    /**
-     * Вызывается при спавне в UndergroundHouseFeature:
-     * назначает профессию, торги, статус проклятия и выдаёт копьё или лук.
-     */
-    public void setupCaveVillager(ServerLevel level, Holder<VillagerProfession> profession,
-            Holder<VillagerType> biomeType, boolean cursed) {
+    public void setupCaveVillager(ServerLevel level, Holder profession,
+            Holder biomeType, boolean cursed) {
         VillagerData data = this.getVillagerData()
                 .withType(biomeType)
                 .withProfession(profession);
         this.setVillagerData(data);
         this.updateTrades(level);
-
-        // Выдаём оружие: оружейнику или лучнику с шансом 50% — лук, остальным — копьё
-        // (трезубец / копьё)
         boolean isWeaponsmithOrFletcher = profession.is(VillagerProfession.WEAPONSMITH)
                 || profession.is(VillagerProfession.FLETCHER);
-
         if (isWeaponsmithOrFletcher && this.random.nextFloat() < 0.50f) {
             this.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
         } else {
-            // Если в 26.3 есть Items.IRON_SPEAR / Items.WOODEN_SPEAR — можно подставить его
-            // вместо TRIDENT
             this.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TRIDENT));
         }
-        // Не роняем оружие со 100% шансом при смерти (стандартный шанс дропа 8.5%)
         this.setDropChance(EquipmentSlot.MAINHAND, 0.085f);
-
         this.setCursed(cursed);
     }
 

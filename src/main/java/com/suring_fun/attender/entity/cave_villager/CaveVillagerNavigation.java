@@ -16,18 +16,39 @@ import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
+/**
+ * Implements pathfinding navigation specifically tailored for mobs in cave environments,
+ * allowing them to navigate complex terrain features like climbable surfaces and doors.
+ */
 public class CaveVillagerNavigation extends PathNavigation {
+    /**
+     * Constructs a new CaveVillagerNavigation instance.
+     *
+     * @param mob The mob this navigation is configured for.
+     * @param level The level context for the navigation.
+     */
     public CaveVillagerNavigation(Mob mob, Level level) {
         super(mob, level);
         this.setCanOpenDoors(true);
         this.setCanFloat(true);
     }
 
+    /**
+     * Determines if the mob can navigate on the ground.
+     *
+     * @return true if ground navigation is allowed, false otherwise.
+     */
     @Override
     public boolean canNavigateGround() {
         return true;
     }
 
+    /**
+     * Creates the pathfinder used for pathfinding calculations.
+     *
+     * @param maxVisitedNodes The maximum number of nodes to visit during pathfinding.
+     * @return A configured PathFinder instance.
+     */
     @Override
     protected PathFinder createPathFinder(int maxVisitedNodes) {
         this.nodeEvaluator = new ClimbableWalkNodeEvaluator();
@@ -37,30 +58,56 @@ public class CaveVillagerNavigation extends PathNavigation {
         return new PathFinder(this.nodeEvaluator, maxVisitedNodes);
     }
 
+    /**
+     * Gets the temporary position of the mob, adjusting the Y coordinate to account for the mob's radius.
+     *
+     * @return A Vec3 representing the mob's position.
+     */
     @Override
     protected Vec3 getTempMobPos() {
         return new Vec3(this.mob.getX(), this.mob.getY(0.5), this.mob.getZ());
     }
 
+    /**
+     * Checks if the current movement state allows for path updates (e.g., on ground, climbing, in water, or lava).
+     *
+     * @return true if the mob is in a state that requires path recalculation, false otherwise.
+     */
     @Override
     protected boolean canUpdatePath() {
         return this.mob.onGround() || this.mob.onClimbable() || this.mob.isInWater() || this.mob.isInLava();
     }
 
+    /**
+     * Checks if the mob is currently requiring climbing upwards to proceed along the path.
+     *
+     * @return true if climbing up is required, false otherwise.
+     */
     public boolean isRequiringClimbingUp() {
         if (this.path == null || this.path.isDone() || !this.mob.onClimbable()) {
             return false;
         }
+        // Check if the target Y level is significantly higher than the current mob Y level.
         return (getClimbSegmentTargetY() + 0.35) > this.mob.getY();
     }
 
+    /**
+     * Checks if the mob is currently requiring climbing downwards to proceed along the path.
+     *
+     * @return true if climbing down is required, false otherwise.
+     */
     public boolean isRequiringClimbingDown() {
         if (this.path == null || this.path.isDone() || !this.mob.onClimbable()) {
             return false;
         }
+        // Check if the current Y level is significantly lower than the target Y level.
         return this.mob.getY() - 0.15 > getClimbSegmentTargetY();
     }
 
+    /**
+     * Follows the calculated path to guide the mob's movement.
+     * This method handles path advancement, movement calculation, and special handling for climbing and jumping.
+     */
     @Override
     protected void followThePath() {
         if (this.path == null || this.path.isDone()) {
@@ -70,8 +117,8 @@ public class CaveVillagerNavigation extends PathNavigation {
         BlockPos nextPos = this.path.getNextNodePos();
         double targetX = nextPos.getX() + 0.5;
         double targetZ = nextPos.getZ() + 0.5;
-        
-        // ИСПРАВЛЕНИЕ: Динамический расчёт правильной высоты (Y) для полублоков, заборов и стен
+
+        // Correction: Dynamic calculation of the correct height (Y) for half-blocks, fences, and walls.
         double targetY = nextPos.getY();
         BlockPos checkPos = nextPos;
         for (int i = 0; i < 3; i++) {
@@ -83,12 +130,12 @@ public class CaveVillagerNavigation extends PathNavigation {
             }
             checkPos = checkPos.below();
         }
-        
+
         double dx = Math.abs(this.mob.getX() - targetX);
         double dy = Math.abs(this.mob.getY() - targetY);
         double dz = Math.abs(this.mob.getZ() - targetZ);
         boolean reachedNode = 0.55 > dx && 0.55 > dz && 0.85 > dy;
-        
+
         if (reachedNode
                 || (this.canCutCorner(this.path.getNextNode().type) && shouldTargetNextNodeInDirection(mobCenter))) {
             this.path.advance();
@@ -98,8 +145,8 @@ public class CaveVillagerNavigation extends PathNavigation {
             nextPos = this.path.getNextNodePos();
             targetX = nextPos.getX() + 0.5;
             targetZ = nextPos.getZ() + 0.5;
-            
-            // Пересчитываем Y для нового узла
+
+            // Recalculate Y for the new node
             targetY = nextPos.getY();
             checkPos = nextPos;
             for (int i = 0; i < 3; i++) {
@@ -112,10 +159,10 @@ public class CaveVillagerNavigation extends PathNavigation {
                 checkPos = checkPos.below();
             }
         }
-        
+
         this.mob.getMoveControl().setWantedPosition(targetX, targetY, targetZ, this.speedModifier);
-        
-        // Прыжок через яму в 1 блок
+
+        // Jump over a pit by 1 block
         int currIdx = this.path.getNextNodeIndex();
         if (currIdx > 0 && this.mob.onGround()) {
             Node prevNode = this.path.getNode(currIdx - 1);
@@ -138,8 +185,8 @@ public class CaveVillagerNavigation extends PathNavigation {
                 }
             }
         }
-        
-        // Центрирование на узких блоках (рельсы, заборы, стены, лестницы)
+
+        // Centering on narrow blocks (rails, fences, walls, stairs)
         BlockPos mobPos = this.mob.blockPosition();
         BlockState currentState = this.level.getBlockState(mobPos);
         BlockState belowState = this.level.getBlockState(mobPos.below());
@@ -148,9 +195,9 @@ public class CaveVillagerNavigation extends PathNavigation {
                 || currentState.getBlock() instanceof TrapDoorBlock
                 || belowState.getBlock() instanceof TrapDoorBlock
                 || currentState.is(BlockTags.RAILS)
-                || currentState.is(BlockTags.FENCES)   // Добавлено
-                || currentState.is(BlockTags.WALLS);   // Добавлено
-                
+                || currentState.is(BlockTags.FENCES)   // Added
+                || currentState.is(BlockTags.WALLS);   // Added
+
         if (onNarrowOrClimbable) {
             Vec3 vel = this.mob.getDeltaMovement();
             this.mob.setDeltaMovement(
@@ -160,6 +207,12 @@ public class CaveVillagerNavigation extends PathNavigation {
         }
     }
 
+    /**
+     * Determines if the mob should target the next node in the direction of the path.
+     *
+     * @param mobCenter The current position of the mob.
+     * @return true if the next node in the forward direction is a viable target.
+     */
     private boolean shouldTargetNextNodeInDirection(Vec3 mobCenter) {
         if (this.path.getNextNodeIndex() + 1 >= this.path.getNodeCount()) {
             return false;
@@ -174,6 +227,11 @@ public class CaveVillagerNavigation extends PathNavigation {
         return toNext.dot(toMob) > 0.0;
     }
 
+    /**
+     * Calculates the target Y level for climbing segments along the path.
+     *
+     * @return The calculated target Y coordinate for the climb segment.
+     */
     private double getClimbSegmentTargetY() {
         int index = this.path.getNextNodeIndex();
         int count = this.path.getNodeCount();
@@ -191,7 +249,22 @@ public class CaveVillagerNavigation extends PathNavigation {
         return targetY;
     }
 
+    /**
+     * Evaluator for walk nodes, specifically designed to handle climbing and block interactions.
+     */
     private static class ClimbableWalkNodeEvaluator extends WalkNodeEvaluator {
+        /**
+         * Checks if a jump is possible across a gap between three points (start, middle, land).
+         *
+         * @param startX X coordinate of the starting position.
+         * @param y Y coordinate of the jump level.
+         * @param startZ Z coordinate of the starting position.
+         * @param midX X coordinate of the middle position.
+         * @param midZ Z coordinate of the middle position.
+         * @param landX X coordinate of the landing position.
+         * @param landZ Z coordinate of the landing position.
+         * @return true if the jump head room is clear for all three points.
+         */
         private boolean canJumpAcrossGap(int startX, int y, int startZ, int midX, int midZ, int landX, int landZ) {
             BlockPos startBelow = new BlockPos(startX, y - 1, startZ);
             if (this.currentContext.getBlockState(startBelow).getCollisionShape(this.currentContext.level(), startBelow)
@@ -216,11 +289,28 @@ public class CaveVillagerNavigation extends PathNavigation {
                     && isJumpHeadroomClear(landX, y, landZ);
         }
 
+        /**
+         * Checks if there is sufficient vertical space (headroom) above a block for movement.
+         *
+         * @param x X coordinate.
+         * @param y Y coordinate.
+         * @param z Z coordinate.
+         * @return true if the space above the block is clear.
+         */
         private boolean isJumpHeadroomClear(int x, int y, int z) {
             BlockPos base = new BlockPos(x, y, z);
             return isPassableBlock(base) && isPassableBlock(base.above()) && isPassableBlock(base.above(2));
         }
 
+        /**
+         * Determines the path type for a given coordinate based on block properties.
+         *
+         * @param context The pathfinding context.
+         * @param x X coordinate.
+         * @param y Y coordinate.
+         * @param z Z coordinate.
+         * @return The determined PathType.
+         */
         @Override
         public PathType getPathType(PathfindingContext context, int x, int y, int z) {
             BlockPos pos = new BlockPos(x, y, z);
@@ -233,11 +323,11 @@ public class CaveVillagerNavigation extends PathNavigation {
                         ? PathType.DOOR_OPEN
                         : PathType.DOOR_WOOD_CLOSED;
             }
-            // ИСПРАВЛЕНИЕ: Разрешаем навигатору строить путь поверх заборов и стен
+            // Allow navigator to build path over fences and walls
             if (state.is(BlockTags.FENCES) || state.is(BlockTags.WALLS)) {
                 return PathType.WALKABLE;
             }
-            
+
             boolean isPassableDecor = state.is(BlockTags.RAILS)
                     || (!state.isAir()
                             && state.getFluidState().isEmpty()
@@ -254,6 +344,13 @@ public class CaveVillagerNavigation extends PathNavigation {
             return super.getPathType(context, x, y, z);
         }
 
+        /**
+         * Determines the number of neighboring nodes reachable from the current node.
+         *
+         * @param outputArray Array to store reachable nodes.
+         * @param node The current node being evaluated.
+         * @return The number of reachable nodes found.
+         */
         @Override
         public int getNeighbors(Node[] outputArray, Node node) {
             int count = super.getNeighbors(outputArray, node);
@@ -263,7 +360,7 @@ public class CaveVillagerNavigation extends PathNavigation {
             BlockState aboveState = this.currentContext.getBlockState(pos.above());
             boolean canClimbHere = state.is(BlockTags.CLIMBABLE)
                     || state.getBlock() instanceof TrapDoorBlock;
-                    
+
             if ((canClimbHere || aboveState.is(BlockTags.CLIMBABLE)) && outputArray.length > count) {
                 if (isHeadroomClear(node.x, node.y + 1, node.z)) {
                     Node upNode = this.getNode(node.x, node.y + 1, node.z);
@@ -285,7 +382,7 @@ public class CaveVillagerNavigation extends PathNavigation {
                     }
                 }
             }
-            
+
             int[][] cardinals = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
             for (int[] dir : cardinals) {
                 if (count >= outputArray.length) {
@@ -307,12 +404,26 @@ public class CaveVillagerNavigation extends PathNavigation {
             return count;
         }
 
+        /**
+         * Checks if there is sufficient vertical space above a block for movement.
+         *
+         * @param x X coordinate.
+         * @param y Y coordinate.
+         * @param z Z coordinate.
+         * @return true if the space above the block is clear.
+         */
         private boolean isHeadroomClear(int x, int y, int z) {
             BlockPos footPos = new BlockPos(x, y, z);
             BlockPos headPos = footPos.above();
             return isPassableBlock(footPos) && isPassableBlock(headPos);
         }
 
+        /**
+         * Checks if a block is passable for movement, considering climbable surfaces and open spaces.
+         *
+         * @param pos The block position to check.
+         * @return true if the block is passable.
+         */
         private boolean isPassableBlock(BlockPos pos) {
             BlockState state = this.currentContext.getBlockState(pos);
             if (state.is(BlockTags.CLIMBABLE) || state.getBlock() instanceof TrapDoorBlock
@@ -322,6 +433,14 @@ public class CaveVillagerNavigation extends PathNavigation {
             return state.getCollisionShape(this.currentContext.level(), pos).isEmpty();
         }
 
+        /**
+         * Checks if a block is flat or has no collision, allowing movement on top of it.
+         *
+         * @param context The pathfinding context.
+         * @param pos The block position.
+         * @param state The block state.
+         * @return true if the block is flat or has minimal vertical collision.
+         */
         private boolean isFlatOrNoCollision(PathfindingContext context, BlockPos pos, BlockState state) {
             if (state.getBlock() instanceof TrapDoorBlock) {
                 return false;
@@ -331,6 +450,11 @@ public class CaveVillagerNavigation extends PathNavigation {
         }
     }
 
+    /**
+     * Calculates the velocity vector for ladder climbing movement.
+     *
+     * @return A Vec3 representing the desired movement velocity.
+     */
     public Vec3 getLadderClimbVelocity() {
         if (this.path == null || this.path.isDone() || !this.mob.onClimbable()) {
             return null;
@@ -362,6 +486,11 @@ public class CaveVillagerNavigation extends PathNavigation {
         }
     }
 
+    /**
+     * Gets the horizontal position where the climb exits.
+     *
+     * @return The BlockPos where the climb exits.
+     */
     private BlockPos getClimbExitHorizontalPos() {
         int index = this.path.getNextNodeIndex();
         int count = this.path.getNodeCount();

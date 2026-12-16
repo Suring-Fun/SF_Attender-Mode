@@ -12,7 +12,15 @@ import net.minecraft.world.phys.Vec3;
 import java.util.EnumSet;
 import java.util.function.BiPredicate;
 
+/**
+ * A Goal that dictates the behavior of an AttenderMob to approach and inspect an object.
+ * This goal searches for objects matching a specific predicate within a given range
+ * and attempts to move towards the first valid target found.
+ */
 public class CuriosityToObjectGoal extends Goal {
+    /**
+     * A predicate used to check if a given BlockPos represents a closed door.
+     */
     public static final BiPredicate<Level, BlockPos> DOOR_PREDICATE = (level, pos) -> DoorUtils
             .isClosedDoor(level, pos);
 
@@ -29,14 +37,36 @@ public class CuriosityToObjectGoal extends Goal {
     private int repathTicks = 0;
     private double modifier = 1.1;
 
+    /**
+     * Constructs a CuriosityToObjectGoal with default ranges and interruptability.
+     *
+     * @param mob The AttenderMob this goal is applied to.
+     * @param objectPredicate A predicate to test if a block position represents a target object.
+     */
     public CuriosityToObjectGoal(AttenderMob mob, BiPredicate<Level, BlockPos> objectPredicate) {
-        this(mob, objectPredicate, 24, 8, false);
+        this(mob, objectPredicate, 16, 8, false);
     }
 
+    /**
+     * Constructs a CuriosityToObjectGoal with default ranges and interruptability set to true.
+     *
+     * @param mob The AttenderMob this goal is applied to.
+     * @param objectPredicate A predicate to test if a block position represents a target object.
+     * @param interruptable Whether the goal can be interrupted.
+     */
     public CuriosityToObjectGoal(AttenderMob mob, BiPredicate<Level, BlockPos> objectPredicate, boolean interruptable) {
-        this(mob, objectPredicate, 24, 8, interruptable);
+        this(mob, objectPredicate, 16, 8, interruptable);
     }
 
+    /**
+     * Constructs a CuriosityToObjectGoal with custom ranges and interruptability.
+     *
+     * @param mob The AttenderMob this goal is applied to.
+     * @param objectPredicate A predicate to test if a block position represents a target object.
+     * @param horizontalRange The maximum horizontal distance to search for objects.
+     * @param verticalRange The maximum vertical distance to search for objects.
+     * @param interruptable Whether the goal can be interrupted.
+     */
     public CuriosityToObjectGoal(
             AttenderMob mob,
             BiPredicate<Level, BlockPos> objectPredicate,
@@ -51,16 +81,42 @@ public class CuriosityToObjectGoal extends Goal {
         this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
     }
 
+    /**
+     * Sets the modifier for movement calculations.
+     *
+     * @param modifier The multiplier for movement speed.
+     * @return The current CuriosityToObjectGoal instance for chaining.
+     */
     public CuriosityToObjectGoal setModifier(double modifier) {
         this.modifier = modifier;
         return this;
     }
 
+    /**
+     * Checks if this goal can be interrupted.
+     *
+     * @return true if the goal is interruptable, false otherwise.
+     */
     @Override
     public boolean isInterruptable() {
         return interruptable;
     }
 
+    /** Checks if this goal shall be updated each tick.
+     * 
+     * @return true if goal requires to be updated every tick.
+     */
+    @Override
+    public boolean requiresUpdateEveryTick() {
+        return true;
+    }
+
+    /**
+     * Checks if the goal can currently be used.
+     * This checks for mob status, cooldowns, and attempts to find a target object.
+     *
+     * @return true if the goal can be used, false otherwise.
+     */
     @Override
     public boolean canUse() {
         if (this.mob.isSaddled() || this.mob.isDyingBrick()) {
@@ -79,8 +135,8 @@ public class CuriosityToObjectGoal extends Goal {
         RandomSource random = this.mob.getRandom();
         BlockPos origin = this.mob.blockPosition();
 
-        // 16 случайных проверок раз в 10 тиков — почти нулевая нагрузка на CPU
-        for (int i = 0; i < 16; i++) {
+        // Perform 32 random checks every ~4 ticks — resulting in almost zero CPU load.
+        for (int i = 0; i < 32; i++) {
             BlockPos candidate = origin.offset(
                     random.nextIntBetweenInclusive(-this.horizontalRange, this.horizontalRange),
                     random.nextIntBetweenInclusive(-this.verticalRange, this.verticalRange),
@@ -95,12 +151,16 @@ public class CuriosityToObjectGoal extends Goal {
             }
         }
 
-        this.scanCooldown = 10;
+        this.scanCooldown = 2;
         return false;
     }
 
     /**
-     * Быстрый рейкаст от глаз дрона до центра целевого блока (вместо тяжёлого 3D A*).
+     * Performs a fast raycast from the drone's eyes to the center of the target block (instead of a heavy 3D A*).
+     *
+     * @param level The level context to perform the raycast on.
+     * @param target The BlockPos to check for line of sight.
+     * @return true if the line of sight is clear or hits the target block exactly, false otherwise.
      */
     private boolean hasLineOfSightToBlock(Level level, BlockPos target) {
         Vec3 start = this.mob.getEyePosition();
@@ -114,10 +174,16 @@ public class CuriosityToObjectGoal extends Goal {
                 this.mob
         ));
 
-        // Луч либо ни во что не врезался, либо попал ровно в сам целевой блок (например, в дверь или редстоун)
+        // The ray either hit nothing, or it hit exactly the target block (e.g., a door or redstone).
         return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(target);
     }
 
+    /**
+     * Checks if the goal can continue to be used.
+     * This checks if a target has been found and if the target still matches the object predicate.
+     *
+     * @return true if the goal can continue, false otherwise.
+     */
     @Override
     public boolean canContinueToUse() {
         if (this.targetPos == null
@@ -129,12 +195,18 @@ public class CuriosityToObjectGoal extends Goal {
         return this.objectPredicate.test(this.mob.level(), this.targetPos);
     }
 
+    /**
+     * Initializes the goal, setting the initial state for movement.
+     */
     @Override
     public void start() {
         this.repathTicks = 0;
         this.moveToTarget();
     }
 
+    /**
+     * Updates the goal state every game tick.
+     */
     @Override
     public void tick() {
         if (this.targetPos == null) {
@@ -146,21 +218,25 @@ public class CuriosityToObjectGoal extends Goal {
         double y = this.targetPos.getY() + 0.5;
         double z = this.targetPos.getZ() + 0.5;
 
+        // Make the mob look at the center of the target block.
         this.mob.getLookControl().setLookAt(x, y, z, 20.0f, 20.0f);
 
         double distSqr = this.mob.distanceToSqr(x, y, z);
         if (distSqr > 2.25) {
             if (distSqr < 16.0) {
-                // На дистанции ближе 4 блоков летим напрямую без навигации
+                // If closer than 4 blocks, move directly without navigation.
                 this.mob.getMoveControl().setWantedPosition(x, y, z, this.modifier);
             } else if (--this.repathTicks <= 0) {
-                // Иначе обновляем путь не чаще раза в 10 тиков
+                // Otherwise, update the path no more than every 10 ticks.
                 this.repathTicks = 10;
                 this.moveToTarget();
             }
         }
     }
 
+    /**
+     * Calculates and sets the navigation path to move towards the target position.
+     */
     private void moveToTarget() {
         this.mob.getNavigation().moveTo(
                 this.targetPos.getX() + 0.5,
@@ -169,9 +245,12 @@ public class CuriosityToObjectGoal extends Goal {
                 this.modifier);
     }
 
+    /**
+     * Stops the goal, resetting the target and setting rest ticks.
+     */
     @Override
     public void stop() {
         this.targetPos = null;
-        this.restTicks = 40;
+        this.restTicks = 2;
     }
 }

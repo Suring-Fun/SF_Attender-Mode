@@ -2,6 +2,7 @@ package com.suring_fun.attender.entity.attender;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -13,6 +14,7 @@ import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
@@ -49,6 +51,11 @@ import java.util.function.BiPredicate;
 
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * A specialized PathfinderMob designed to act as an Attender, capable of
+ * various behaviors
+ * including baby spawning, flying, and interaction with environmental elements.
+ */
 public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
 
     private static final EntityDataAccessor<Boolean> DATA_BABY_ID = SynchedEntityData.defineId(
@@ -74,12 +81,25 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
     private int babyChargeTicks = 0;
     private int nextAutoBirthCooldown = 6000 + this.random.nextInt(6000);
     private float riddenImpulse = 0.0f;
+    private boolean isEverBeenTouchedByPlayer;
 
+    /**
+     * Constructs an AttenderMob.
+     *
+     * @param type  The type of entity this mob represents.
+     * @param level The level the entity is spawned in.
+     */
     public AttenderMob(EntityType<? extends AttenderMob> type, Level level) {
         super(type, level);
         this.moveControl = new FlyingMoveControl(this, 20, true);
+        setNoGravity(true); // Exculde moving down first tick.
     }
 
+    /**
+     * Creates a builder for configuring the attributes of this mob.
+     *
+     * @return An AttributeSupplier.Builder configured for this mob.
+     */
     public static AttributeSupplier.Builder createAttributes() {
         return PathfinderMob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 5.0)
@@ -88,6 +108,11 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
                 .add(Attributes.FOLLOW_RANGE, 32.0);
     }
 
+    /**
+     * Defines the synchronized entity data for this mob.
+     *
+     * @param builder The SynchedEntityData.Builder to configure.
+     */
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
@@ -98,6 +123,9 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         builder.define(DATA_SPAWNING_BABIES, false);
     }
 
+    /**
+     * Registers the AI goals for this mob.
+     */
     @Override
     protected void registerGoals() {
         if (this.isSaddled()) {
@@ -121,31 +149,58 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
                 (target, level) -> !(target instanceof AttenderMob)));
     }
 
+    /**
+     * Calculates the speed modifier for chasing goals.
+     *
+     * @return The chase speed modifier.
+     */
     protected double getChaseSpeedModifier() {
         return 1.3;
     }
 
+    /**
+     * Predicate to check if a given BlockPos is made of redstone or TNT blocks.
+     *
+     * @param level The level to check the block state against.
+     * @param pos   The block position to check.
+     * @return true if the block is Redstone, Redstone Ore, Deepslate Redstone Ore,
+     *         or TNT.
+     */
     public static final BiPredicate<Level, BlockPos> REDSTONE_FOOD_PREDICATE = (level, pos) -> {
         BlockState s = level.getBlockState(pos);
         return s.is(Blocks.REDSTONE_BLOCK) || s.is(Blocks.REDSTONE_ORE) || s.is(Blocks.DEEPSLATE_REDSTONE_ORE)
-                || s.is(Blocks.TNT);
+                || s.is(Blocks.TNT) || s.is(Blocks.REDSTONE_WIRE); // Sniff redstone!
     };
 
+    /**
+     * Adds curiosity-based goals to the goal selector.
+     */
     protected void addCuriosityGoals() {
         this.goalSelector.addGoal(2, new CuriosityToObjectGoal(this, CuriosityToObjectGoal.DOOR_PREDICATE));
         this.goalSelector.addGoal(2, new CuriosityToObjectGoal(this, REDSTONE_FOOD_PREDICATE));
-        this.goalSelector.addGoal(1, new ConsumeBlockToMultiplyGoal(this, REDSTONE_FOOD_PREDICATE));
+        this.goalSelector.addGoal(1, new ConsumeBlockToMultiplyOrGrowGoal(this, REDSTONE_FOOD_PREDICATE));
     }
 
+    /**
+     * Checks if the mob can fly in the air.
+     *
+     * @return true if the mob can fly in the air.
+     */
     protected boolean canFlyInAir() {
         return true;
     }
 
+    /**
+     * Adds wandering goals, allowing the mob to float or fly randomly.
+     */
     protected void addWanderingGoal() {
         this.goalSelector.addGoal(4, new FloatGoal(this));
         this.goalSelector.addGoal(5, new RandomAirAndWaterFlyingGoal(this, 1.0));
     }
 
+    /**
+     * Applies calm goals when the mob is saddled.
+     */
     protected void applyCalmGoals() {
         this.setTarget(null);
         this.setSwellTicks(0);
@@ -159,10 +214,19 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         addWanderingCalmGoal();
     }
 
+    /**
+     * Adds a calm wandering goal.
+     */
     protected void addWanderingCalmGoal() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
     }
 
+    /**
+     * Creates the navigation pathing system for this mob.
+     *
+     * @param level The level context.
+     * @return A configured PathNavigation instance.
+     */
     @Override
     protected PathNavigation createNavigation(Level level) {
         FlyingPathNavigation navigation = new FlyingPathNavigation(this, level);
@@ -174,11 +238,22 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
     // --- Subclass Extension Hooks (Override in NetherAttenderMob / EndAttenderMob)
     // ---
 
+    /**
+     * Retrieves the specific EntityType for this AttenderMob.
+     *
+     * @return The EntityType of this mob.
+     */
     @SuppressWarnings("unchecked")
     protected EntityType<? extends AttenderMob> getAttenderType() {
         return (EntityType<? extends AttenderMob>) this.getType();
     }
 
+    /**
+     * Handles the explosion effect when the mob dies.
+     *
+     * @param level  The server level where the explosion occurs.
+     * @param radius The radius of the explosion.
+     */
     protected void detonate(ServerLevel level, float radius) {
         level.explode(
                 this,
@@ -189,6 +264,12 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
                 Level.ExplosionInteraction.MOB);
     }
 
+    /**
+     * Awards loot upon the mob's death.
+     *
+     * @param level   The server level where loot is dropped.
+     * @param wasBaby Indicates whether the mob was a baby upon death.
+     */
     protected void awardKillLoot(ServerLevel level, boolean wasBaby) {
         if (this.lastHurtByPlayerMemoryTime > 0) {
             // 1. Base XP awarded by ALL Drone variants (Overworld, Nether, End, Water)
@@ -210,21 +291,43 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         }
     }
 
+    /**
+     * Hook for handling subclass effects, such as flame particles or End
+     * teleporting effects.
+     *
+     * @param level The server level context.
+     */
     protected void onAttenderTick(ServerLevel level) {
         // Hook for Nether/End subclass effects (e.g., flame particles, End teleporting)
     }
 
+    /**
+     * Gets the speed multiplier when riding this mob.
+     *
+     * @return The speed multiplier.
+     */
     protected float getRiddenSpeedMultiplier() {
         return this.isBaby() ? 0.25f : 0.35f;
     }
 
     // --- State Getters & Setters ---
 
+    /**
+     * Checks if the mob is currently in baby mode.
+     *
+     * @return true if the mob is a baby.
+     */
     @Override
     public boolean isBaby() {
         return this.getEntityData().get(DATA_BABY_ID);
     }
 
+    /**
+     * Sets the baby status and manages associated tick counters and attribute
+     * modifiers. No animations.
+     *
+     * @param baby The new baby status.
+     */
     @Override
     public void setBaby(boolean baby) {
         this.getEntityData().set(DATA_BABY_ID, baby);
@@ -254,22 +357,76 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         }
     }
 
+    /**
+     * Grows baby up, plays appropriate sound.
+     */
+    public void growUp() {
+        if (!isBaby()) {
+            return;
+        }
+
+        setBaby(false);
+        babyGrowTicks = 0;
+        this.level().playSound(
+                null,
+                this.getX(),
+                this.getY(),
+                this.getZ(),
+                SoundEvents.CHICKEN_EGG,
+                SoundSource.NEUTRAL,
+                0.8f,
+                1.1f
+        );
+    }
+
+    @Override
+    public boolean removeWhenFarAway(double distanceToClosestPlayer) {
+        // Saddled or ever onece leashed shall be saved.
+        return !this.isSaddled() && !this.isLeashed() && !isEverBeenTouchedByPlayer && !(getCustomName() != null);
+    }
+
+    /**
+     * Gets the current swelling tick count.
+     *
+     * @return The number of swelling ticks.
+     */
     public int getSwellTicks() {
         return this.getEntityData().get(DATA_SWELL_TICKS);
     }
 
+    /**
+     * Sets the swelling tick count.
+     *
+     * @param ticks The new number of swelling ticks.
+     */
     public void setSwellTicks(int ticks) {
         this.getEntityData().set(DATA_SWELL_TICKS, ticks);
     }
 
+    /**
+     * Checks if the mob is in the dying brick state.
+     *
+     * @return true if the mob is in the dying brick state.
+     */
     public boolean isDyingBrick() {
         return this.getEntityData().get(DATA_DYING_BRICK);
     }
 
+    /**
+     * Checks if the mob is saddled.
+     *
+     * @return true if the mob is saddled.
+     */
     public boolean isSaddled() {
         return this.getEntityData().get(DATA_SADDLED);
     }
 
+    /**
+     * Sets the saddled status and triggers calm goals if saddled on the server
+     * side.
+     *
+     * @param saddled The new saddled status.
+     */
     public void setSaddled(boolean saddled) {
         this.getEntityData().set(DATA_SADDLED, saddled);
         if (saddled && !this.level().isClientSide()) {
@@ -277,10 +434,18 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         }
     }
 
+    /**
+     * Checks if the mob is configured to spawn babies.
+     *
+     * @return true if baby spawning is enabled.
+     */
     public boolean isSpawningBabies() {
         return this.getEntityData().get(DATA_SPAWNING_BABIES);
     }
 
+    /**
+     * Initiates the visual flash for baby spawning if conditions are met.
+     */
     public void startBabySpawningFlash() {
         if (!this.isBaby() && !this.isDyingBrick() && this.babyChargeTicks <= 0) {
             this.babyChargeTicks = 40;
@@ -291,6 +456,15 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
 
     // --- Lifecycle, Damage & Tick ---
 
+    /**
+     * Finalizes the spawning process.
+     *
+     * @param level      The server level.
+     * @param difficulty The difficulty instance.
+     * @param reason     The reason for spawning.
+     * @param spawnData  Optional spawn data.
+     * @return The finalized SpawnGroupData.
+     */
     @Override
     public SpawnGroupData finalizeSpawn(
             ServerLevelAccessor level,
@@ -303,21 +477,50 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         return super.finalizeSpawn(level, difficulty, reason, spawnData);
     }
 
+    /**
+     * Determines if fall damage should be applied.
+     *
+     * @param fallDistance     The distance fallen.
+     * @param damageMultiplier The damage multiplier.
+     * @param damageSource     The source of the damage.
+     * @return true if damage should be applied.
+     */
     @Override
     public boolean causeFallDamage(double fallDistance, float damageMultiplier, DamageSource damageSource) {
         return false;
     }
 
+    /**
+     * Checks for fall damage when the entity lands.
+     *
+     * @param y        The landing height.
+     * @param onGround Whether the entity is on the ground.
+     * @param state    The block state at the position.
+     * @param pos      The position where the entity landed.
+     */
     @Override
     protected void checkFallDamage(double y, boolean onGround, BlockState state, BlockPos pos) {
         // Flying mob: ignore fall distance buildup
     }
 
+    /**
+     * Checks if the mob can be leashed.
+     *
+     * @return true if the mob can be leashed.
+     */
     @Override
     public boolean canBeLeashed() {
         return !this.isDyingBrick();
     }
 
+    /**
+     * Handles damage received by the mob.
+     *
+     * @param level  The server level.
+     * @param source The damage source.
+     * @param amount The base damage amount.
+     * @return true if the mob died.
+     */
     @Override
     public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
         if (this.isDyingBrick()) {
@@ -343,6 +546,9 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         return hurt;
     }
 
+    /**
+     * The main tick method for the mob.
+     */
     @Override
     public void tick() {
         super.tick();
@@ -350,11 +556,16 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
             return;
         }
 
+        // Control the gravity.
+        boolean hasBuoyancy = !isDyingBrick() && (this.canFlyInAir() || this.isInWater());
+        this.setNoGravity(hasBuoyancy);
+
         if (this.shouldDieFromCringe) {
             this.doorFrustration = 0;
             this.shouldDieFromCringe = false;
             this.kill(serverLevel);
         }
+
 
         this.onAttenderTick(serverLevel);
         // 1. Dying falling-brick fuse countdown
@@ -369,7 +580,8 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
                 if (!wasBaby && serverLevel.getRandom().nextFloat() < 0.15f) {
                     this.spawnBabyPair(serverLevel);
                 }
-                this.awardKillLoot(serverLevel, wasBaby);
+                if (!isSaddled())
+                    this.awardKillLoot(serverLevel, wasBaby);
             }
             return;
         }
@@ -386,12 +598,11 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         // 3. Baby growth countdown
         if (this.isBaby()) {
             if (this.babyGrowTicks > 0 && --this.babyGrowTicks <= 0) {
-                this.setBaby(false);
+                growUp();
             }
-            return;
         }
         // 4. Adult auto-birth & rapid baby-spawning flash countdown
-        if (this.getSwellTicks() == 0 && this.babyChargeTicks <= 0 && --this.nextAutoBirthCooldown <= 0) {
+        else if (this.getSwellTicks() == 0 && this.babyChargeTicks <= 0 && --this.nextAutoBirthCooldown <= 0) {
             this.nextAutoBirthCooldown = 6000 + this.random.nextInt(6000);
             this.startBabySpawningFlash();
         }
@@ -405,10 +616,6 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         if (this.doorFrustration > 0) {
             this.doorFrustration--;
         }
-
-        // Control the gravity.
-        boolean hasBuoyancy = !isDyingBrick() && (this.canFlyInAir() || this.isInWater());
-        this.setNoGravity(hasBuoyancy);
 
         // Keep unmounted saddled adults and babies hovering calmly instead of falling
         if (this.isSaddled() && !this.isDyingBrick()) {
@@ -424,6 +631,11 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         }
     }
 
+    /**
+     * Spawns a pair of AttenderMob entities.
+     *
+     * @param level The server level where entities are spawned.
+     */
     protected void spawnBabyPair(ServerLevel level) {
         this.playSound(SoundEvents.CHICKEN_EGG, 1.0f, 0.8f);
         EntityType<? extends AttenderMob> spawnType = this.getAttenderType();
@@ -446,6 +658,13 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
     }
 
     // --- Interaction & Riding ---
+    /**
+     * Handles player interaction with the mob.
+     *
+     * @param player The player interacting with the mob.
+     * @param hand   The hand used for interaction.
+     * @return The result of the interaction.
+     */
     @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
@@ -454,25 +673,47 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
                 this.setSaddled(true);
                 stack.consume(1, player);
                 this.level().playSound(null, this, SoundEvents.HORSE_SADDLE, SoundSource.NEUTRAL, 1.0f, 1.0f);
+                isEverBeenTouchedByPlayer = true;
             }
             return InteractionResult.SUCCESS;
         }
-        if (!this.isBaby() && !this.isDyingBrick() && this.babyChargeTicks <= 0 && stack.is(Items.GUNPOWDER)) {
+        if (!this.isDyingBrick() && this.babyChargeTicks <= 0 && isConsumableByMob(stack)) {
             if (!this.level().isClientSide()) {
                 stack.consume(1, player);
-                this.startBabySpawningFlash();
+                if (this.isBaby()) {
+                    growUp();
+                } else {
+                    this.startBabySpawningFlash();
+                }
+                isEverBeenTouchedByPlayer = true;
             }
             return InteractionResult.SUCCESS;
         }
         if (this.isSaddled() && !this.isVehicle() && !player.isSecondaryUseActive()) {
             if (!this.level().isClientSide()) {
                 player.startRiding(this);
+                isEverBeenTouchedByPlayer = true;
             }
             return InteractionResult.SUCCESS;
         }
         return super.mobInteract(player, hand);
     }
 
+    /**
+     * Checks if mob can eat it to multiply or grow up.
+     *
+     * @param stack item that is offered.
+     * @return true if it can be eaten.
+     */
+    public boolean isConsumableByMob(ItemStack stack) {
+        return stack.is(Items.GUNPOWDER) || stack.is(Items.REDSTONE);
+    }
+
+    /**
+     * Gets the controlling passenger if the mob is saddled.
+     *
+     * @return The controlling Player entity, or null.
+     */
     @Nullable
     @Override
     public LivingEntity getControllingPassenger() {
@@ -482,6 +723,12 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         return null;
     }
 
+    /**
+     * Handles the movement when the mob is ridden.
+     *
+     * @param player       The riding player.
+     * @param travelVector The vector representing the desired movement.
+     */
     @Override
     protected void tickRidden(Player player, Vec3 travelVector) {
         super.tickRidden(player, travelVector);
@@ -489,6 +736,13 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         this.yRotO = this.yBodyRot = this.yHeadRot = this.getYRot();
     }
 
+    /**
+     * Calculates the movement vector input for riding.
+     *
+     * @param player       The riding player.
+     * @param travelVector The movement vector from the player.
+     * @return The calculated movement vector.
+     */
     @Override
     protected Vec3 getRiddenInput(Player player, Vec3 travelVector) {
         float forward = player.zza;
@@ -507,6 +761,11 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         return new Vec3(strafe, vertical, forward);
     }
 
+    /**
+     * Applies the movement vector to the mob, handling physics specific to riding.
+     *
+     * @param travelVector The movement vector provided by the player.
+     */
     @Override
     public void travel(Vec3 travelVector) {
         if (this.isAlive() && this.isVehicle() && this.getControllingPassenger() instanceof Player player) {
@@ -524,7 +783,7 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
                     this.riddenImpulse += 0.15f;
                 } else {
                     thrustY = 0.0;
-                    this.riddenImpulse = Math.max(0.0f, this.riddenImpulse - 0.08f);
+                    this.riddenImpulse = 0.0f;
                 }
             } else if (!this.canFlyInAir() && !this.isInWater() && thrustY > 0.0) {
                 // Sea Drones cannot climb into the air above water
@@ -550,9 +809,15 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
     }
 
     // --- Serialization ---
+    /**
+     * Writes additional data to the save output.
+     *
+     * @param output The ValueOutput to write to.
+     */
     @Override
     protected void addAdditionalSaveData(ValueOutput output) {
         super.addAdditionalSaveData(output);
+        output.putBoolean("isBaby", this.isBaby());
         output.putBoolean("saddled", this.isSaddled());
         output.putInt("swellTicks", this.getSwellTicks());
         output.putInt("babyGrowTicks", this.babyGrowTicks);
@@ -563,10 +828,17 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         output.putInt("dyingFuseTicks", this.dyingFuseTicks);
         output.putBoolean("spawningBabies", this.isSpawningBabies());
         output.putInt("babyChargeTicks", this.babyChargeTicks);
+        output.putBoolean("isEverBeenTouchedByPlayer", isEverBeenTouchedByPlayer);
     }
 
+    /**
+     * Reads additional data from the save input.
+     *
+     * @param input The ValueInput to read from.
+     */
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
+        setBaby(input.getBooleanOr("isBaby", false));
         this.babyGrowTicks = input.getIntOr("babyGrowTicks", 0);
         super.readAdditionalSaveData(input);
         this.setSaddled(input.getBooleanOr("saddled", false));
@@ -578,6 +850,8 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         this.dyingFuseTicks = input.getIntOr("dyingFuseTicks", 0);
         this.getEntityData().set(DATA_SPAWNING_BABIES, input.getBooleanOr("spawningBabies", false));
         this.babyChargeTicks = input.getIntOr("babyChargeTicks", 0);
+        this.isEverBeenTouchedByPlayer = input.getBooleanOr("isEverBeenTouchedByPlayer",
+                this.isEverBeenTouchedByPlayer);
 
         if (this.isSaddled() && !this.isDyingBrick()) {
             this.applyCalmGoals();
@@ -587,6 +861,13 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
     private int doorFrustration = 0;
     private boolean shouldDieFromCringe = false;
 
+    /**
+     * Handles door toggling events.
+     *
+     * @param level    The server level.
+     * @param pos      The block position of the door.
+     * @param newState The new state of the door block.
+     */
     @Override
     public void onDoorToggled(ServerLevel level, BlockPos pos, BlockState newState) {
         this.doorFrustration += 100;
@@ -598,4 +879,15 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         }
     }
 
+    @Override
+    public void setLeashedTo(Entity holder, boolean synch) {
+        isEverBeenTouchedByPlayer = true;
+        super.setLeashedTo(holder, synch);
+    }
+
+    @Override
+    public void setCustomName(@org.jspecify.annotations.Nullable Component name) {
+        isEverBeenTouchedByPlayer = true;
+        super.setCustomName(name);
+    }
 }

@@ -6,6 +6,11 @@ import net.minecraft.world.entity.player.Player;
 
 import java.util.EnumSet;
 
+/**
+ * A Goal that dictates the behavior of a CaveVillager to follow an armed militia chain.
+ * This goal manages the villager's movement and positioning relative to a leader
+ * within a structured chain of entities.
+ */
 public class FollowArmedMilitiaGoal extends Goal {
     private final CaveVillager villager;
     private final double speedModifier;
@@ -16,6 +21,15 @@ public class FollowArmedMilitiaGoal extends Goal {
     private int scanCooldown = 0;
     private int repathCooldown = 0;
 
+    /**
+     * Constructs a new FollowArmedMilitiaGoal.
+     *
+     * @param villager The CaveVillager this goal applies to.
+     * @param speedModifier The speed multiplier for movement.
+     * @param linkRange The maximum distance allowed for linking to the next entity in the chain.
+     * @param stopDistance The distance at which the villager should stop moving.
+     * @param maxChainLength The maximum allowed length for the militia chain.
+     */
     public FollowArmedMilitiaGoal(CaveVillager villager, double speedModifier, double linkRange, double stopDistance, int maxChainLength) {
         this.villager = villager;
         this.speedModifier = speedModifier;
@@ -25,6 +39,13 @@ public class FollowArmedMilitiaGoal extends Goal {
         this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
     }
 
+    /**
+     * Checks if this goal can be used at the current moment.
+     * This method handles checks related to the villager's curse status, target presence,
+     * and cooldowns for scanning the leader.
+     *
+     * @return true if the goal can be used, false otherwise.
+     */
     @Override
     public boolean canUse() {
         if (!this.villager.isCursed()) {
@@ -34,7 +55,7 @@ public class FollowArmedMilitiaGoal extends Goal {
 
         LivingEntity currentLeader = MilitiaNodeUtils.getLeader(this.villager);
 
-        // В бою ставим движение колонны на паузу, но сохраняем место в списке, если ведущий рядом
+        // If in combat, pause the column movement, but keep the position in the list if the leader is nearby.
         if (this.villager.getTarget() != null) {
             if (!isLeaderValidForCombat(currentLeader)) {
                 MilitiaNodeUtils.unlink(this.villager);
@@ -54,6 +75,13 @@ public class FollowArmedMilitiaGoal extends Goal {
         return findAndInsertIntoChain();
     }
 
+    /**
+     * Checks if this goal can continue to be used.
+     * This method manages the state transitions, such as checking if the scan cooldown has expired
+     * and determining if the villager should continue following the leader.
+     *
+     * @return true if the goal can continue to be used, false otherwise.
+     */
     @Override
     public boolean canContinueToUse() {
         if (!this.villager.isCursed() || this.villager.getTarget() != null) {
@@ -73,20 +101,30 @@ public class FollowArmedMilitiaGoal extends Goal {
         return isLeaderValid(currentLeader);
     }
 
+    /**
+     * Initializes the goal state by resetting the repath cooldown.
+     */
     @Override
     public void start() {
         this.repathCooldown = 0;
     }
 
+    /**
+     * Stops the goal, handling the removal from the chain and stopping navigation.
+     */
     @Override
     public void stop() {
-        // Если остановка произошла НЕ из-за начала боя — выходим из списка и смыкаем строй
+        // If the stop occurred NOT because of combat start — unlink from the list and break the formation.
         if (this.villager.getTarget() == null) {
             MilitiaNodeUtils.unlink(this.villager);
         }
         this.villager.getNavigation().stop();
     }
 
+    /**
+     * Updates the goal state every game tick. This handles movement logic, pathfinding,
+     * and stopping conditions based on distance to the leader.
+     */
     @Override
     public void tick() {
         LivingEntity leader = MilitiaNodeUtils.getLeader(this.villager);
@@ -94,6 +132,7 @@ public class FollowArmedMilitiaGoal extends Goal {
             return;
         }
 
+        // Make the villager look at the leader.
         this.villager.getLookControl().setLookAt(leader, 15.0f, (float) this.villager.getMaxHeadXRot());
 
         double distSqr = this.villager.distanceToSqr(leader);
@@ -101,20 +140,28 @@ public class FollowArmedMilitiaGoal extends Goal {
         boolean mustFinishMovement = !this.villager.onGround() || this.villager.onClimbable();
 
         if (distSqr > stopDistSqr || mustFinishMovement) {
+            // If distance is too far or movement must finish, initiate repathing.
             if (--this.repathCooldown <= 0 || this.villager.getNavigation().isDone()) {
                 this.repathCooldown = 4;
                 this.villager.getNavigation().moveTo(leader, this.speedModifier);
             }
         } else {
+            // If within range and movement is allowed, stop movement.
             this.repathCooldown = 0;
             this.villager.getNavigation().stop();
         }
     }
 
+    /**
+     * Attempts to find the root player and insert the villager into the correct position
+     * within the militia chain structure.
+     *
+     * @return true if the villager was successfully inserted into the chain, false otherwise.
+     */
     private boolean findAndInsertIntoChain() {
         var searchBox = this.villager.getBoundingBox().inflate(this.linkRange);
 
-        // 1. Находим ближайшего командира-игрока (напрямую или через любого участника его колонны)
+        // 1. Find the nearest player leader (either directly or through any member of their column).
         Player rootPlayer = null;
         double bestSeedDistSqr = Double.MAX_VALUE;
 
@@ -155,7 +202,7 @@ public class FollowArmedMilitiaGoal extends Goal {
             return false;
         }
 
-        // 2. Проходим от игрока по двусвязному списку и выбираем физически ближайший узел для вставки
+        // 2. Traverse the doubly linked list from the player and select the physically closest node for insertion.
         LivingEntity bestNode = rootPlayer;
         double minNodeDistSqr = this.villager.distanceToSqr(rootPlayer);
 
@@ -183,6 +230,13 @@ public class FollowArmedMilitiaGoal extends Goal {
         return true;
     }
 
+    /**
+     * Checks if a given entity is a valid leader for the villager to follow, considering
+     * distance, status, and chain linkage rules.
+     *
+     * @param leader The entity being checked as a potential leader.
+     * @return true if the leader is valid, false otherwise.
+     */
     private boolean isLeaderValid(LivingEntity leader) {
         if (leader == null || !leader.isAlive() || leader.isRemoved()) {
             return false;
@@ -191,7 +245,7 @@ public class FollowArmedMilitiaGoal extends Goal {
         if (this.villager.distanceToSqr(leader) > maxDist * maxDist) {
             return false;
         }
-        // Проверяем взаимность ссылки в двусвязном списке
+        // Check mutual linkage in the doubly linked list
         if (MilitiaNodeUtils.getValidFollower(leader) != this.villager) {
             return false;
         }
@@ -204,6 +258,13 @@ public class FollowArmedMilitiaGoal extends Goal {
         return false;
     }
 
+    /**
+     * Checks if a given entity is a valid leader for combat purposes.
+     * This check is stricter than the general linkage check, focusing on combat readiness.
+     *
+     * @param leader The entity being checked as a potential combat leader.
+     * @return true if the leader is valid for combat, false otherwise.
+     */
     private boolean isLeaderValidForCombat(LivingEntity leader) {
         if (leader == null || !leader.isAlive() || leader.isRemoved()) {
             return false;

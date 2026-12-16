@@ -31,118 +31,142 @@ import com.suring_fun.attender.worldgen.UndergroundHouseFeature;
 import com.suring_fun.attender.worldgen.UndergroundRailBridgeFeature;
 import com.suring_fun.attender.worldgen.WoodenSpiralTowerFeature;
 
+/**
+ * ModInitializer for the SF Attender Mode mod.
+ * This class handles the initialization of the mod, registering blocks, entities, items,
+ * and setting up custom game logic via server entity events and loot table modifications.
+ */
 public class SF_AttenderMode implements ModInitializer {
-	public static final String MOD_ID = "sf_attender_mode";
+    public static final String MOD_ID = "sf_attender_mode";
 
-	public static final ResourceKey<Biome> BLASTED_WASTES = ResourceKey.create(
-			Registries.BIOME,
-			Identifier.fromNamespaceAndPath("sf_attender_mode", "blasted_wastes"));
+    /**
+     * Resource key for the Blasted Wastes biome.
+     */
+    public static final ResourceKey<Biome> BLASTED_WASTES = ResourceKey.create(
+            Registries.BIOME,
+            Identifier.fromNamespaceAndPath("sf_attender_mode", "blasted_wastes"));
 
-	// This logger is used to write text to the console and the log file.
-	// It is considered best practice to use your mod id as the logger's name.
-	// That way, it's clear which mod wrote info, warnings, and errors.
-	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+    /**
+     * Logger used to write text to the console and the log file.
+     * It is considered best practice to use your mod id as the logger's name.
+     * That way, it's clear which mod wrote info, warnings, and errors.
+     */
+    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-	@Override
-	public void onInitialize() {
-		// This code runs as soon as Minecraft is in a mod-load-ready state.
-		// However, some things (like resources) may still be uninitialized.
-		// Proceed with mild caution.
+    /**
+     * Initializes the mod by registering all necessary components.
+     * This method is called when the mod is loaded by Minecraft.
+     */
+    @Override
+    public void onInitialize() {
+        // This code runs as soon as Minecraft is in a mod-load-ready state.
+        // However, some things (like resources) may still be uninitialized.
+        // Proceed with mild caution.
 
-		LOGGER.info("Attender mod is initializing..");
-		ModBlocks.register();
-		ModEntities.register();
-		ModItems.register();
+        LOGGER.info("Attender mod is initializing..");
+        ModBlocks.register();
+        ModEntities.register();
+        ModItems.register();
 
-		Registry.register(
-				BuiltInRegistries.FEATURE_TYPE,
-				id("wooden_spiral_tower"),
-				WoodenSpiralTowerFeature.CODEC);
-		Registry.register(
-				BuiltInRegistries.FEATURE_TYPE,
-				id("underground_rail_bridge"),
-				UndergroundRailBridgeFeature.CODEC);
-		Registry.register(
-				BuiltInRegistries.FEATURE_TYPE,
-				id("underground_house"),
-				UndergroundHouseFeature.CODEC);
+        // Register custom features for world generation
+        Registry.register(
+                BuiltInRegistries.FEATURE_TYPE,
+                id("wooden_spiral_tower"),
+                WoodenSpiralTowerFeature.CODEC);
+        Registry.register(
+                BuiltInRegistries.FEATURE_TYPE,
+                id("underground_rail_bridge"),
+                UndergroundRailBridgeFeature.CODEC);
+        Registry.register(
+                BuiltInRegistries.FEATURE_TYPE,
+                id("underground_house"),
+                UndergroundHouseFeature.CODEC);
 
-		Registry.register(
-				BuiltInRegistries.LOOT_POOL_ENTRY_TYPE,
-				id("tower_chest"),
-				TowerChestPoolEntry.CODEC);
+        // Register custom loot pool entry
+        Registry.register(
+                BuiltInRegistries.LOOT_POOL_ENTRY_TYPE,
+                id("tower_chest"),
+                TowerChestPoolEntry.CODEC);
 
-		ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
-			if (entity instanceof PathfinderMob mob && !(entity instanceof CaveVillager)) {
-				// 1. Flee when an Attender is fusing or falling as a brick
-				((MobAccessor) mob).sf_getGoalSelector().addGoal(1, new AvoidEntityGoal<>(
-						mob,
-						AttenderMob.class,
-						8.0f,
-						1.2,
-						1.5,
-						target -> target instanceof AttenderMob attender
-								&& (attender.isDyingBrick() || attender.getSwellTicks() > 0)));
+        // Register server entity events to handle mob AI and behavior
+        ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
+            if (entity instanceof PathfinderMob mob && !(entity instanceof CaveVillager)) {
+                // 1. Flee when an Attender is fusing or falling as a brick
+                ((MobAccessor) mob).sf_getGoalSelector().addGoal(1, new AvoidEntityGoal<>(
+                        mob,
+                        AttenderMob.class,
+                        8.0f,
+                        1.2,
+                        1.5,
+                        target -> target instanceof AttenderMob attender
+                                && (attender.isDyingBrick() || attender.getSwellTicks() > 0)));
 
-				// 2. Skeletons hunt Attenders when not fleeing (priority 3 = slightly lower
-				// than Players at 2, or use 2 for equal priority)
-				if (mob instanceof AbstractSkeleton || mob instanceof Enderman) {
-					((MobAccessor) mob).sf_getTargetSelector().addGoal(
-							0,
-							new NearestAttackableTargetGoal<>(mob, AttenderMob.class, true));
-				}
+                // 2. Skeletons hunt Attenders when not fleeing (priority 3 = slightly lower
+                // than Players at 2, or use 2 for equal priority)
+                if (mob instanceof AbstractSkeleton || mob instanceof Enderman) {
+                    ((MobAccessor) mob).sf_getTargetSelector().addGoal(
+                            0,
+                            new NearestAttackableTargetGoal<>(mob, AttenderMob.class, true));
+                }
 
-				if (mob instanceof AbstractSkeleton skeleton) {
-					// Equip a helmet in Blasted Wastes so Skeletons don't burn in daylight
-					if (world.getBiome(skeleton.blockPosition()).is(ModEntities.BLASTED_WASTES_KEY)
-							&& skeleton.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).isEmpty()) {
-						skeleton.setItemSlot(
-								net.minecraft.world.entity.EquipmentSlot.HEAD,
-								new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_HELMET));
-						skeleton.setDropChance(EquipmentSlot.HEAD, 0);
-					}
-				}
+                if (mob instanceof AbstractSkeleton skeleton) {
+                    // Equip a helmet in Blasted Wastes so Skeletons don't burn in daylight
+                    if (world.getBiome(skeleton.blockPosition()).is(ModEntities.BLASTED_WASTES_KEY)
+                            && skeleton.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).isEmpty()) {
+                        skeleton.setItemSlot(
+                                net.minecraft.world.entity.EquipmentSlot.HEAD,
+                                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_HELMET));
+                        skeleton.setDropChance(EquipmentSlot.HEAD, 0);
+                    }
+                }
 
-				// Inside ServerEntityEvents.ENTITY_LOAD in SF_AttenderMode.java
-				if (mob instanceof Enderman enderman) {
-					((MobAccessor) mob).sf_getTargetSelector().addGoal(
-							0,
-							new NearestAttackableTargetGoal<>(
-									enderman,
-									AttenderMob.class,
-									false,
-									(target, lvl) -> target instanceof AttenderMob attender
-											&& !attender.isDyingBrick() && !attender.isSaddled()));
+                // Inside ServerEntityEvents.ENTITY_LOAD in SF_AttenderMode.java
+                if (mob instanceof Enderman enderman) {
+                    ((MobAccessor) mob).sf_getTargetSelector().addGoal(
+                            0,
+                            new NearestAttackableTargetGoal<>(
+                                    enderman,
+                                    AttenderMob.class,
+                                    false,
+                                    (target, lvl) -> target instanceof AttenderMob attender
+                                            && !attender.isDyingBrick() && !attender.isSaddled()));
 
-				}
+                }
 
-			}
-		});
+            }
+        });
 
-		// Inside SF_AttenderMode.onInitialize()
-		net.fabricmc.fabric.api.loot.v3.LootTableEvents.MODIFY.register((key, tableBuilder, source, registries) -> {
-			if (source.isBuiltin()
-					&& (key.equals(net.minecraft.world.level.storage.loot.BuiltInLootTables.RUINED_PORTAL) ||
-							key.equals(net.minecraft.world.level.storage.loot.BuiltInLootTables.SIMPLE_DUNGEON) ||
-							key.equals(net.minecraft.world.level.storage.loot.BuiltInLootTables.DESERT_PYRAMID) ||
-							key.equals(net.minecraft.world.level.storage.loot.BuiltInLootTables.ABANDONED_MINESHAFT))) {
-				net.minecraft.world.level.storage.loot.LootPool.Builder pool = net.minecraft.world.level.storage.loot.LootPool
-						.lootPool()
-						.when(net.minecraft.world.level.storage.loot.predicates.LootItemRandomChanceCondition
-								.randomChance(0.25f))
-						.add(net.minecraft.world.level.storage.loot.entries.LootItem
-								.lootTableItem(ModItems.BLASTED_COMPASS));
+        // Modify loot tables to add a chance for the Blasted Compass in certain structures
+        net.fabricmc.fabric.api.loot.v3.LootTableEvents.MODIFY.register((key, tableBuilder, source, registries) -> {
+            if (source.isBuiltin()
+                    && (key.equals(net.minecraft.world.level.storage.loot.BuiltInLootTables.RUINED_PORTAL) ||
+                            key.equals(net.minecraft.world.level.storage.loot.BuiltInLootTables.SIMPLE_DUNGEON) ||
+                            key.equals(net.minecraft.world.level.storage.loot.BuiltInLootTables.DESERT_PYRAMID) ||
+                            key.equals(net.minecraft.world.level.storage.loot.BuiltInLootTables.ABANDONED_MINESHAFT))) {
+                net.minecraft.world.level.storage.loot.LootPool.Builder pool = net.minecraft.world.level.storage.loot.LootPool
+                        .lootPool()
+                        .when(net.minecraft.world.level.storage.loot.predicates.LootItemRandomChanceCondition
+                                .randomChance(0.25f))
+                        .add(net.minecraft.world.level.storage.loot.entries.LootItem
+                                .lootTableItem(ModItems.BLASTED_COMPASS));
 
-				tableBuilder.pool(pool.build());
-			}
-		});
+                tableBuilder.pool(pool.build());
+            }
+        });
 
-		BlastedWastesRegenHandler.register();
+        // Register the regeneration handler for the Blasted Wastes biome
+        BlastedWastesRegenHandler.register();
 
-		LOGGER.info("DONE!");
-	}
+        LOGGER.info("DONE!");
+    }
 
-	public static Identifier id(String path) {
-		return Identifier.fromNamespaceAndPath(MOD_ID, path);
-	}
+    /**
+     * Generates a unique Identifier for a given path within the mod's namespace.
+     *
+     * @param path The path segment to append to the mod ID.
+     * @return The constructed Identifier.
+     */
+    public static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(MOD_ID, path);
+    }
 }

@@ -6,19 +6,35 @@ import net.minecraft.world.entity.ai.util.AirAndWaterRandomPos;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * A variant of WaterAvoidingRandomFlyingGoal that modifies the interval between random flights.
+ * This class increases the interval between random flights to make the movement slower.
+ */
 public class RandomAirAndWaterFlyingGoal extends WaterAvoidingRandomFlyingGoal {
 
+    /**
+     * Constructs a new RandomAirAndWaterFlyingGoal.
+     *
+     * @param mob The PathfinderMob this goal is associated with.
+     * @param speedModifier A modifier applied to the base speed of the goal.
+     */
     public RandomAirAndWaterFlyingGoal(PathfinderMob mob, double speedModifier) {
         super(mob, speedModifier);
-        // Увеличиваем интервал между случайными перелётами со стандартных 120 тиков (6 сек) до 200 (10 сек)
+        // Increase the interval between random flights from the default 120 ticks (6 seconds) to 200 ticks (10 seconds).
         this.setInterval(200);
     }
 
+    /**
+     * Gets the position vector for the goal.
+     *
+     * @return The calculated Vec3 position.
+     * @throws NullPointerException if the mob is null (inherited from super).
+     */
     @Nullable
     @Override
     protected Vec3 getPosition() {
         Vec3 viewVector = this.mob.getViewVector(0.0f);
-        // Убираем fallback на super.getPosition(), чтобы в тесных пещерах не делать двойной поиск точек
+        // Remove the fallback to super.getPosition() to avoid double searching for points in tight caves.
         return AirAndWaterRandomPos.getPos(
                 this.mob,
                 10,

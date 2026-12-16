@@ -37,16 +37,23 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.storage.loot.LootTable;
 
+/**
+ * Feature responsible for generating the layout of an underground house structure.
+ * This feature defines the geometry, block types, and entity spawning logic for a dungeon-like house.
+ */
 public class UndergroundHouseFeature implements Feature {
 
+    /** The singleton instance of the UndergroundHouseFeature. */
     public static final UndergroundHouseFeature INSTANCE = new UndergroundHouseFeature();
+    /** The MapCodec for serializing and deserializing this feature. */
     public static final MapCodec<UndergroundHouseFeature> CODEC = MapCodec.unit(INSTANCE);
 
+    /** The ResourceKey for the loot table associated with the underground house chests. */
     public static final ResourceKey<LootTable> UNDERGROUND_HOUSE_LOOT = ResourceKey.create(
             Registries.LOOT_TABLE,
             Identifier.fromNamespaceAndPath("sf_attender_mode", "chests/underground_house"));
 
-    // Fun decorative blocks (50% chance)
+    /** Array of block states representing fun decorative blocks (50% chance). */
     private static final BlockState[] FUN_DECOR_BLOCKS = {
             Blocks.JUKEBOX.defaultBlockState(),
             Blocks.NOTE_BLOCK.defaultBlockState(),
@@ -60,7 +67,7 @@ public class UndergroundHouseFeature implements Feature {
             Blocks.CHISELED_BOOKSHELF.defaultBlockState()
     };
 
-    // All 13 villager workstations + enchanting table (50% chance)
+    /** Array of block states representing all 13 villager workstations plus the enchanting table (50% chance). */
     private static final BlockState[] PROFESSION_AND_ENCHANT_BLOCKS = {
             Blocks.BLAST_FURNACE.defaultBlockState(),
             Blocks.SMOKER.defaultBlockState(),
@@ -78,19 +85,35 @@ public class UndergroundHouseFeature implements Feature {
             Blocks.ENCHANTING_TABLE.defaultBlockState()
     };
 
+    /**
+     * Provides the MapCodec for this feature.
+     *
+     * @return The MapCodec for UndergroundHouseFeature.
+     */
     @Override
     public MapCodec<? extends Feature> codec() {
         return CODEC;
     }
 
+    /**
+     * Determines if the feature can be placed at the given position.
+     *
+     * @param level The world generation level.
+     * @param chunkGenerator The chunk generator.
+     * @param random The random source.
+     * @param origin The starting block position.
+     * @return true if the feature can be placed, false otherwise.
+     */
     @Override
     public boolean place(WorldGenLevel level, ChunkGenerator chunkGenerator, RandomSource random, BlockPos origin) {
         BlockState ground = level.getBlockState(origin.below());
+        // Check if the placement is valid based on height, solidity, fluid, and specific block types.
         if (origin.getY() > 22 || !ground.isSolid() || !level.getFluidState(origin).isEmpty()
                 || ground.is(Blocks.POLISHED_BLACKSTONE_BRICKS) || ground.is(Blocks.CRIMSON_PLANKS)) {
             return false;
         }
 
+        // Check if the space above the origin is clear enough for the structure.
         for (int dy = 1; dy <= 5; dy++) {
             if (!level.getBlockState(origin.above(dy)).isAir()) {
                 return false;
@@ -100,8 +123,7 @@ public class UndergroundHouseFeature implements Feature {
         int floors = random.nextIntBetweenInclusive(3, 10);
         int floorHeight = 4;
 
-        // 40% chance for the abandoned/cursed variant (cobwebs on every floor + iron
-        // bar roof cage)
+        // 40% chance for the abandoned/cursed variant (cobwebs on every floor + iron bar roof cage)
         boolean isCursedHouse = random.nextFloat() < 0.40f;
 
         BlockState wall = Blocks.CRIMSON_PLANKS.defaultBlockState();
@@ -222,13 +244,12 @@ public class UndergroundHouseFeature implements Feature {
             Direction chestFacing = rotateDir(Direction.EAST, rot);
             level.setBlock(chestPos, Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, chestFacing), 2);
             RandomizableContainer.setBlockEntityLootTable(level, random, chestPos, UNDERGROUND_HOUSE_LOOT);
-            // 1. Выбираем центральный блок этажа и определяем профессию жителя
+            // 1. Select the central block of the floor and determine the villager profession
             BlockState centerBlock;
             ResourceKey<VillagerProfession> professionKey;
 
             if (random.nextBoolean()) {
-                // 50% — декоративный блок (житель получает случайную "мистическую/бытовую"
-                // профессию)
+                // 50% — decorative block (villager gets a random "mystical/everyday" profession)
                 centerBlock = FUN_DECOR_BLOCKS[random.nextInt(FUN_DECOR_BLOCKS.length)];
                 ResourceKey<VillagerProfession>[] fallbackProfs = new ResourceKey[] {
                         VillagerProfession.CLERIC,
@@ -238,15 +259,15 @@ public class UndergroundHouseFeature implements Feature {
                 };
                 professionKey = fallbackProfs[random.nextInt(fallbackProfs.length)];
             } else {
-                // 50% — рабочий станок или стол зачарований с точной привязкой профессии
+                // 50% — workstation or enchanting table with precise profession binding
                 int idx = random.nextInt(PROFESSION_AND_ENCHANT_BLOCKS.length);
                 centerBlock = PROFESSION_AND_ENCHANT_BLOCKS[idx];
                 professionKey = getProfessionForBlock(centerBlock.getBlock());
             }
             level.setBlock(origin.atY(baseY + 1), centerBlock, 2);
 
-            // 2. Спавн Пещерного жителя (1 на этаж в обычном доме, или 1 на весь дом, если
-            // хотите меньше нагрузки)
+            // 2. Spawn Cave Villager (1 per floor in a normal house, or 1 for the whole house if
+            // you want less load)
             if (random.nextFloat() <= 0.75f) {
                 CaveVillager caveVillager = ModEntities.CAVE_VILLAGER.create(
                         level.getLevel(), EntitySpawnReason.CHUNK_GENERATION);
@@ -262,14 +283,13 @@ public class UndergroundHouseFeature implements Feature {
 
                     caveVillager.setupCaveVillager(level.getLevel(), profHolder, typeHolder, isCursedHouse);
 
-                    // Если дом проклятый — присваиваем локализованную бирку "Пациент №XXXXX"
+                    // If the house is cursed, assign a localized sign "Patient No.XXXXX"
                     if (isCursedHouse) {
                         int patientNumber = random.nextIntBetweenInclusive(10000, 99999);
                         caveVillager.setCustomName(Component.translatable(
                                 "entity.sf_attender_mode.cave_villager.cursed_name",
                                 String.valueOf(patientNumber)));
-                        // false = имя видно при наведении прицела (как у бирки), true = светится сквозь
-                        // стены всегда
+                        // false = name is visible when aiming (like a sign), true = glows through walls always
                         caveVillager.setCustomNameVisible(false);
                     }
 
@@ -300,12 +320,12 @@ public class UndergroundHouseFeature implements Feature {
             prevLadderHole = holeCeilingPos;
             prevLadderState = ladderState;
         }
-        // --- ROOF PARAPET & 40% IRON BAR CAGE (1 проход, флаг 2) ---
+        // --- ROOF PARAPET & 40% IRON BAR CAGE (1 passage, flag 2) ---
         int roofY = origin.getY() + floors * floorHeight + 1;
         int cageTopY = roofY + 3;
 
         if (!isCursedHouse) {
-            // Обычный дом: угловые грибосветы + забор по периметру крыши
+            // Normal house: corner glow lights + fence around the roof perimeter
             for (int dx = -3; dx <= 3; dx++) {
                 for (int dz = -3; dz <= 3; dz++) {
                     boolean isEdge = Math.abs(dx) == 3 || Math.abs(dz) == 3;
@@ -326,8 +346,7 @@ public class UndergroundHouseFeature implements Feature {
                 }
             }
         } else {
-            // Проклятый дом (40%): угловые грибосветы в основании + клетка из железных
-            // решёток
+            // Cursed house (40%): corner glow lights in the foundation + cage made of iron bars
             for (int y = roofY; y <= cageTopY; y++) {
                 boolean isRoofCap = (y == cageTopY);
                 for (int dx = -3; dx <= 3; dx++) {
@@ -358,6 +377,16 @@ public class UndergroundHouseFeature implements Feature {
         return true;
     }
 
+    /**
+     * Rotates a block position based on rotation parameters.
+     *
+     * @param origin The base block position.
+     * @param dx The offset in the X direction.
+     * @param y The offset in the Y direction.
+     * @param dz The offset in the Z direction.
+     * @param rot The rotation value.
+     * @return The new BlockPos after rotation.
+     */
     private BlockPos rotateOffset(BlockPos origin, int dx, int y, int dz, int rot) {
         return switch (rot & 3) {
             case 1 -> new BlockPos(origin.getX() - dz, y, origin.getZ() + dx);
@@ -367,6 +396,13 @@ public class UndergroundHouseFeature implements Feature {
         };
     }
 
+    /**
+     * Rotates a direction based on rotation parameters.
+     *
+     * @param dir The base direction.
+     * @param rot The rotation value.
+     * @return The rotated Direction.
+     */
     private Direction rotateDir(Direction dir, int rot) {
         Direction result = dir;
         for (int i = 0; i < (rot & 3); i++) {
@@ -375,6 +411,13 @@ public class UndergroundHouseFeature implements Feature {
         return result;
     }
 
+    /**
+     * Places a bed structure (foot and head) at the specified position.
+     *
+     * @param level The world generation level.
+     * @param footPos The position for the bed foot.
+     * @param facing The facing direction of the bed.
+     */
     private void placeBed(WorldGenLevel level, BlockPos footPos, Direction facing) {
         BlockPos headPos = footPos.relative(facing);
         BlockState base = Blocks.BED.lime().defaultBlockState().setValue(BedBlock.FACING, facing);
@@ -382,6 +425,19 @@ public class UndergroundHouseFeature implements Feature {
         level.setBlock(headPos, base.setValue(BedBlock.PART, BedPart.HEAD), 2);
     }
 
+    /**
+     * Calculates the block state for a given position based on connections to neighboring blocks.
+     *
+     * @param level The world generation level.
+     * @param origin The base position for calculating neighbors.
+     * @param dx The offset in X.
+     * @param y The offset in Y.
+     * @param dz The offset in Z.
+     * @param roofY The roof Y level.
+     * @param isCursedHouse Whether the house is cursed.
+     * @param baseState The base block state to modify.
+     * @return The modified BlockState.
+     */
     private BlockState withPrecomputedConnections(
             WorldGenLevel level, BlockPos origin, int dx, int y, int dz,
             int roofY, boolean isCursedHouse, BlockState baseState) {
@@ -392,11 +448,22 @@ public class UndergroundHouseFeature implements Feature {
                 .setValue(CrossCollisionBlock.WEST, willConnect(level, origin, dx - 1, y, dz, roofY, isCursedHouse));
     }
 
+    /**
+     * Checks if a neighboring block should be connected based on the structure's rules.
+     *
+     * @param level The world generation level.
+     * @param origin The base position.
+     * @param nx The neighbor's X offset.
+     * @param y The neighbor's Y offset.
+     * @param nz The neighbor's Z offset.
+     * @param roofY The roof Y level.
+     * @param isCursedHouse Whether the house is cursed.
+     * @return true if the neighbor should be connected, false otherwise.
+     */
     private boolean willConnect(
             WorldGenLevel level, BlockPos origin, int nx, int y, int nz,
             int roofY, boolean isCursedHouse) {
-        // 1. Проверяем заранее, будет ли на соседней координате элемент нашего забора,
-        // клетки или угловой свет
+        // 1. Check beforehand if an element of our fence, block, or corner light exists at the neighbor coordinate
         if (nx >= -3 && nx <= 3 && nz >= -3 && nz <= 3) {
             boolean isEdge = Math.abs(nx) == 3 || Math.abs(nz) == 3;
             if (!isCursedHouse && y == roofY && isEdge) {
@@ -410,8 +477,7 @@ public class UndergroundHouseFeature implements Feature {
             }
         }
 
-        // 2. Если сосед за пределами крыши (например, стена пещеры) — проверяем
-        // фактический блок в мире
+        // 2. If the neighbor is outside the roof (e.g., cave wall) — check the actual block in the world
         BlockPos neighborPos = new BlockPos(origin.getX() + nx, y, origin.getZ() + nz);
         BlockState neighbor = level.getBlockState(neighborPos);
         return neighbor.is(Blocks.CRIMSON_FENCE)
@@ -420,6 +486,12 @@ public class UndergroundHouseFeature implements Feature {
                 || neighbor.isSolidRender();
     }
 
+    /**
+     * Determines the appropriate VillagerProfession based on the workstation block type.
+     *
+     * @param block The block whose type is being checked.
+     * @return The corresponding VillagerProfession.
+     */
     private ResourceKey<VillagerProfession> getProfessionForBlock(Block block) {
         if (block == Blocks.BLAST_FURNACE)
             return VillagerProfession.ARMORER;
@@ -447,7 +519,6 @@ public class UndergroundHouseFeature implements Feature {
             return VillagerProfession.TOOLSMITH;
         if (block == Blocks.GRINDSTONE)
             return VillagerProfession.WEAPONSMITH;
-        return VillagerProfession.CLERIC; // Для ENCHANTING_TABLE
+        return VillagerProfession.CLERIC; // Default for ENCHANTING_TABLE
     }
-
 }

@@ -16,6 +16,12 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.EnumSet;
 
+/**
+ * A Goal implementation for a Mob that uses a bow for ranged attacks.
+ * This goal manages the logic for the mob to aim, move, and attack using a bow.
+ *
+ * @param <T> The type of Mob, which must extend both LivingEntity and RangedAttackMob.
+ */
 public class VillagerBowAttackGoal<T extends Mob & RangedAttackMob> extends Goal {
     private final T mob;
     private final double speedModifier;
@@ -27,6 +33,14 @@ public class VillagerBowAttackGoal<T extends Mob & RangedAttackMob> extends Goal
     private boolean strafingBackwards;
     private int strafingTime = -1;
 
+    /**
+     * Constructs a new VillagerBowAttackGoal.
+     *
+     * @param mob The Mob entity this goal is applied to.
+     * @param speedModifier A multiplier for movement speed.
+     * @param attackIntervalMin The minimum time between attacks.
+     * @param attackRadius The radius for the attack detection.
+     */
     public VillagerBowAttackGoal(T mob, double speedModifier, int attackIntervalMin, float attackRadius) {
         this.mob = mob;
         this.speedModifier = speedModifier;
@@ -35,26 +49,48 @@ public class VillagerBowAttackGoal<T extends Mob & RangedAttackMob> extends Goal
         this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
     }
 
+    /**
+     * Checks if the mob is currently able to use the bow (i.e., has a target and is holding the bow).
+     *
+     * @return true if the mob can use the bow, false otherwise.
+     */
     @Override
     public boolean canUse() {
         return this.mob.getTarget() != null && this.isHoldingBow();
     }
 
+    /**
+     * Checks if the mob is currently holding the Bow item.
+     *
+     * @return true if the mob is holding the Bow, false otherwise.
+     */
     private boolean isHoldingBow() {
         return this.mob.isHolding(Items.BOW);
     }
 
+    /**
+     * Checks if the mob can continue to use the bow. This is true if it can use it now,
+     * or if it is not done navigating and is holding the bow.
+     *
+     * @return true if the mob can continue using the bow, false otherwise.
+     */
     @Override
     public boolean canContinueToUse() {
         return (this.canUse() || !this.mob.getNavigation().isDone()) && this.isHoldingBow();
     }
 
+    /**
+     * Initializes the goal by setting the mob to aggressive mode.
+     */
     @Override
     public void start() {
         super.start();
         this.mob.setAggressive(true);
     }
 
+    /**
+     * Stops the goal, cleaning up state and stopping the mob from using the item.
+     */
     @Override
     public void stop() {
         super.stop();
@@ -64,11 +100,20 @@ public class VillagerBowAttackGoal<T extends Mob & RangedAttackMob> extends Goal
         this.mob.stopUsingItem();
     }
 
+    /**
+     * Determines if this goal requires updates every game tick.
+     *
+     * @return true, as this goal needs constant updates.
+     */
     @Override
     public boolean requiresUpdateEveryTick() {
         return true;
     }
 
+    /**
+     * Executes the main logic for the goal every tick. This handles targeting, line-of-sight checks,
+     * movement, and attack timing.
+     */
     @Override
     public void tick() {
         LivingEntity target = this.mob.getTarget();
@@ -120,14 +165,14 @@ public class VillagerBowAttackGoal<T extends Mob & RangedAttackMob> extends Goal
             float forwardSpeed = this.strafingBackwards ? -0.5f : 0.5f;
             float strafeSpeed = this.strafingClockwise ? 0.5f : -0.5f;
 
-            // Проверяем препятствия и обрывы по курсу стрейфа
+            // Check for obstacles and breaks along the strafe direction
             Vec3 nextStep = getStrafeWorldOffset(forwardSpeed, strafeSpeed, 0.85);
             if (!isStepSafe(nextStep)) {
-                // Пробуем только боковой стрейф без отхода назад/вперёд
+                // Try only lateral strafe without retreating forward/backward
                 forwardSpeed = 0.0f;
                 nextStep = getStrafeWorldOffset(0.0f, strafeSpeed, 0.85);
                 if (!isStepSafe(nextStep)) {
-                    // Упёрлись в угол или обрыв со всех сторон — стоим на месте и меняем направление
+                    // Stuck in a corner or break from all sides — stop and change direction
                     strafeSpeed = 0.0f;
                     this.strafingClockwise = !this.strafingClockwise;
                 }
@@ -159,14 +204,19 @@ public class VillagerBowAttackGoal<T extends Mob & RangedAttackMob> extends Goal
     }
 
     /**
-     * Переводит локальные forward/strafe в мировые координаты на дистанции checkDist.
+     * Converts local forward/strafe coordinates into world coordinates at a distance checkDist.
+     *
+     * @param forward The forward movement component.
+     * @param strafe The lateral movement component.
+     * @param checkDist The distance to calculate the offset.
+     * @return A Vec3 representing the calculated world offset.
      */
     private Vec3 getStrafeWorldOffset(float forward, float strafe, double checkDist) {
         float yawRad = this.mob.getYRot() * Mth.DEG_TO_RAD;
         float sin = Mth.sin(yawRad);
         float cos = Mth.cos(yawRad);
 
-        // В Minecraft: forward идёт по (-sin, cos), strafe (влево +) по (cos, sin)
+        // In Minecraft: forward is along (-sin, cos), strafe (left +) is along (cos, sin)
         double dx = strafe * cos - forward * sin;
         double dz = forward * cos + strafe * sin;
         double len = Math.sqrt(dx * dx + dz * dz);
@@ -178,13 +228,16 @@ public class VillagerBowAttackGoal<T extends Mob & RangedAttackMob> extends Goal
     }
 
     /**
-     * Проверяет, нет ли впереди обрыва глубже 2 блоков или лавы.
+     * Checks if there is a break or lava deeper than 2 blocks in front of the mob.
+     *
+     * @param targetPos The world position to check.
+     * @return true if the path is safe (no deep breaks or lava), false otherwise.
      */
     private boolean isStepSafe(Vec3 targetPos) {
         Level level = this.mob.level();
         BlockPos basePos = BlockPos.containing(targetPos.x, this.mob.getY() + 0.1, targetPos.z);
 
-        // Ищем твёрдую опору на уровне пола или максимум на 2 блока ниже (безопасный спуск)
+        // Search for solid support on the floor level or maximum 2 blocks below (safe descent)
         for (int drop = 1; drop <= 3; drop++) {
             BlockPos checkPos = basePos.below(drop);
             BlockState state = level.getBlockState(checkPos);
@@ -196,11 +249,14 @@ public class VillagerBowAttackGoal<T extends Mob & RangedAttackMob> extends Goal
                 return true;
             }
         }
-        return false; // Слишком глубокий обрыв
+        return false; // Too deep a break
     }
 
     /**
-     * Проверяет, нужно ли подпрыгнуть на препятствие высотой в 1 блок.
+     * Checks if the mob should jump over an obstacle of height 1 block.
+     *
+     * @param targetPos The position of the obstacle to check.
+     * @return true if the mob should jump, false otherwise.
      */
     private boolean shouldJumpOverObstacle(Vec3 targetPos) {
         if (!this.mob.onGround()) {

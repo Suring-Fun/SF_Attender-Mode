@@ -25,7 +25,7 @@
 			"com.suring_fun.attender.client.SF_AttenderModeClient"
 		],
 		"terrablender": [
-			"com.suring_fun.attender.AttenderTerraBlenderInit"
+			"com.suring_fun.attender.biome.ModTerraBlenderInit"
 		]
 	},
 	"mixins": [

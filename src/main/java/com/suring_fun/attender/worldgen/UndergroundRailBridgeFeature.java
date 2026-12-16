@@ -21,6 +21,10 @@ import net.minecraft.world.level.levelgen.feature.Feature;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Implements a feature for generating underground rail bridges within a world generation level.
+ * This feature generates tracks and associated blocks based on predefined patterns.
+ */
 public class UndergroundRailBridgeFeature implements Feature {
 
     public static final UndergroundRailBridgeFeature INSTANCE = new UndergroundRailBridgeFeature();
@@ -36,11 +40,10 @@ public class UndergroundRailBridgeFeature implements Feature {
     private static final int ROOF_TRACE_HEIGHT = 100;
     private static final int ARCH_EXTEND_RADIUS = 12;
 
-    // Предвычисленные смещения сечения туннеля (вместо вложенных циклов и distSq)
+    // Precalculated offsets for tunnel cross-section (instead of nested loops and distSq)
     private static final int[][] INNER_OFFSETS;
     private static final int[][] SHELL_OFFSETS;
-    // Максимальный dy верхнего панциря для каждого dSide из [-4..4] (индекс dSide +
-    // 4)
+    // Maximum dy for the upper shell for each dSide from [-4..4] (index dSide + 4)
     private static final int[] TOP_SHELL_DY_BY_SIDE = new int[9];
 
     static {
@@ -66,14 +69,31 @@ public class UndergroundRailBridgeFeature implements Feature {
         SHELL_OFFSETS = shell.toArray(new int[0][]);
     }
 
+    /**
+     * Represents the specification for a generated segment of the rail bridge.
+     */
     private record SegmentSpec(int x, int y, int z, boolean alongX, boolean isPowered, boolean isEndCap) {
     }
 
+    /**
+     * Provides the map codec for this feature.
+     *
+     * @return The MapCodec for this feature.
+     */
     @Override
     public MapCodec<? extends Feature> codec() {
         return CODEC;
     }
 
+    /**
+     * Attempts to place the rail bridge feature in the given world generation level.
+     *
+     * @param level The world generation level where the feature should be placed.
+     * @param chunkGenerator The chunk generator used for the level.
+     * @param random The random source to use for generation.
+     * @param origin The starting block position for generation.
+     * @return true if the feature was successfully placed, false otherwise.
+     */
     @Override
     public boolean place(WorldGenLevel level, ChunkGenerator chunkGenerator, RandomSource random, BlockPos origin) {
         int chunkStartX = (origin.getX() >> 4) << 4;
@@ -90,7 +110,7 @@ public class UndergroundRailBridgeFeature implements Feature {
             int tierMaxY = (tier == TIER_COUNT - 1) ? MAX_Y : (tierMinY + tierHeight - 2);
             long tierSalt = tier * 0x9E3779B97F4A7C15L;
 
-            // 1. Ветка вдоль X
+            // 1. Line along X
             int gridZ = Math.floorDiv(chunkStartZ, GRID_STEP);
             RandomSource lineRandX = RandomSource.create(worldSeed ^ (gridZ * 341873128712L) ^ tierSalt ^ 0x1A2B3C4DL);
             if (lineRandX.nextFloat() < LINE_CHANCE) {
@@ -107,7 +127,7 @@ public class UndergroundRailBridgeFeature implements Feature {
                 }
             }
 
-            // 2. Ветка вдоль Z
+            // 2. Line along Z
             int gridX = Math.floorDiv(chunkStartX, GRID_STEP);
             RandomSource lineRandZ = RandomSource.create(worldSeed ^ (gridX * 132897987541L) ^ tierSalt ^ 0x5E6F7A8BL);
             if (lineRandZ.nextFloat() < LINE_CHANCE) {
@@ -135,6 +155,14 @@ public class UndergroundRailBridgeFeature implements Feature {
         return true;
     }
 
+    /**
+     * Builds a single segment of the rail bridge within the specified chunk.
+     *
+     * @param level The world generation level.
+     * @param random The random source.
+     * @param seg The segment specification to build.
+     * @param allSegments The list of all generated segments.
+     */
     private void buildChunkSegment(WorldGenLevel level, RandomSource random, SegmentSpec seg,
             List<SegmentSpec> allSegments) {
         int startX = seg.x;
@@ -167,8 +195,7 @@ public class UndergroundRailBridgeFeature implements Feature {
 
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
-        // ПРОХОД 1: Сканирование с переиспользованием MutableBlockPos и 1 лучом на
-        // столбец
+        // PASS 1: Scanning with reuse of MutableBlockPos and 1 ray per column
         for (int i = -ARCH_EXTEND_RADIUS; i < 16 + ARCH_EXTEND_RADIUS; i++) {
             int bx = startX + stepX * i;
             int bz = startZ + stepZ * i;
@@ -180,7 +207,7 @@ public class UndergroundRailBridgeFeature implements Feature {
 
             int scanIdx = i + ARCH_EXTEND_RADIUS;
 
-            // Внутренний просвет (29 точек)
+            // Inner void (29 points)
             for (int[] off : INNER_OFFSETS) {
                 int dSide = off[0];
                 int dy = off[1];
@@ -204,7 +231,7 @@ public class UndergroundRailBridgeFeature implements Feature {
                 }
             }
 
-            // Внешний свод: проверяем ровно 1 вертикальный столбец на каждый dSide [-4..4]
+            // Outer arch: check exactly 1 vertical column for each dSide [-4..4]
             if (!rawUpperArch[scanIdx]) {
                 for (int dSide = -4; dSide <= 4; dSide++) {
                     int topDy = TOP_SHELL_DY_BY_SIDE[dSide + 4];
@@ -220,7 +247,7 @@ public class UndergroundRailBridgeFeature implements Feature {
             }
         }
 
-        // 1D-свёртка (алгоритм скользящего окна O(N) вместо O(N * R))
+        // 1D-curving (sliding window algorithm O(N) instead of O(N * R))
         boolean[] finalUpperArch = new boolean[16];
         int lastHazardIdx = -999;
         for (int s = 0; s < totalScanLen; s++) {
@@ -242,7 +269,7 @@ public class UndergroundRailBridgeFeature implements Feature {
                 finalUpperArch[i] = true;
             }
         }
-        // ПРОХОД 2: Постройка панциря, основания, рельсов и тупика в конце ветки
+        // PASS 2: Building shell, base, rails, and end cap in the end of the line
         for (int i = 0; i < 16; i++) {
             int bx = startX + stepX * i;
             int bz = startZ + stepZ * i;
@@ -279,7 +306,7 @@ public class UndergroundRailBridgeFeature implements Feature {
             cursor.set(bx, y, bz);
             level.setBlock(cursor, baseBlock, 2);
             cursor.set(bx, y + 1, bz);
-            // Тупик в самом конце магистрали, чтобы вагонетки не падали в лаву
+            // End cap at the very end of the track to prevent minecarts from falling into lava
             if (seg.isEndCap && i == 15) {
                 level.setBlock(cursor, shellBlock, 2);
                 continue;
@@ -304,8 +331,15 @@ public class UndergroundRailBridgeFeature implements Feature {
     }
 
     /**
-     * Мгновенная математическая проверка пересечения с перпендикулярными туннелями
-     * чанка без getBlockState.
+     * Instantaneous mathematical check for intersection with perpendicular tunnels in a chunk
+     * without calling getBlockState.
+     *
+     * @param x The x-coordinate of the potential intersection point.
+     * @param y The y-coordinate of the potential intersection point.
+     * @param z The z-coordinate of the potential intersection point.
+     * @param currentAlongX Indicates if the current segment is aligned along the X-axis.
+     * @param allSegments The list of all generated segments.
+     * @return true if an intersection with another tunnel is detected.
      */
     private boolean isInsideOtherTunnelFast(int x, int y, int z, boolean currentAlongX, List<SegmentSpec> allSegments) {
         for (SegmentSpec other : allSegments) {
@@ -323,6 +357,12 @@ public class UndergroundRailBridgeFeature implements Feature {
         return false;
     }
 
+    /**
+     * Checks if a given BlockState represents an ore block.
+     *
+     * @param state The block state to check.
+     * @return true if the block is any of the defined ore types.
+     */
     private boolean isOreBlock(BlockState state) {
         return state.is(Blocks.COAL_ORE)
                 || state.is(Blocks.IRON_ORE)
@@ -335,6 +375,14 @@ public class UndergroundRailBridgeFeature implements Feature {
                 || state.is(Blocks.ANCIENT_DEBRIS);
     }
 
+    /**
+     * Checks if a block above the cursor position contains a hazard (like falling blocks or fluids).
+     *
+     * @param level The world generation level.
+     * @param cursor The mutable block position to check.
+     * @param traceHeight The maximum height to scan for hazards.
+     * @return true if a hazard is found above the cursor.
+     */
     private boolean hasHazardAbove(WorldGenLevel level, BlockPos.MutableBlockPos cursor, int traceHeight) {
         int maxY = level.getMaxY();
         for (int step = 0; step <= traceHeight && cursor.getY() <= maxY; step += 3) {
@@ -350,6 +398,12 @@ public class UndergroundRailBridgeFeature implements Feature {
         return false;
     }
 
+    /**
+     * Checks if a block state represents a block that is part of the rail structure or related components.
+     *
+     * @param state The block state to check.
+     * @return true if the block is a rail, powered rail, torch, or polished Blackstone brick.
+     */
     private boolean isProtectedRailBlock(BlockState state) {
         return state.is(Blocks.BEDROCK)
                 || state.is(Blocks.RAIL)
@@ -359,6 +413,16 @@ public class UndergroundRailBridgeFeature implements Feature {
                 || state.is(Blocks.GLOWSTONE);
     }
 
+    /**
+     * Spawns a random minecart at the specified location.
+     *
+     * @param level The world generation level.
+     * @param random The random source.
+     * @param x The x-coordinate for spawning.
+     * @param y The y-coordinate for spawning.
+     * @param z The z-coordinate for spawning.
+     * @param alongX Indicates the direction of the minecart movement.
+     */
     private void spawnRandomMinecart(WorldGenLevel level, RandomSource random, int x, int y, int z, boolean alongX) {
         AbstractMinecart cart;
         float roll = random.nextFloat();

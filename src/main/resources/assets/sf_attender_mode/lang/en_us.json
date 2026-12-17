@@ -11,7 +11,10 @@
   "entity.sf_attender_mode.water_attender": "Sea Drone",
   "item.sf_attender_mode.water_attender_spawn_egg": "Sea Drone Spawn Egg",
   "entity.sf_attender_mode.cave_villager": "Cave Villager",
-"entity.sf_attender_mode.cave_villager.cursed_name": "Patient #%s",
-"item.sf_attender_mode.cave_villager_spawn_egg": "Cave Villager Spawn Egg"
-
+  "entity.sf_attender_mode.cave_villager.cursed_name": "Patient #%s",
+  "item.sf_attender_mode.cave_villager_spawn_egg": "Cave Villager Spawn Egg",
+  "death.attack.sf_attender_mode.cringe": "%1$s exploded from cringe",
+  "death.attack.sf_attender_mode.cringe.player": "%1$s paid for cringe in front of %2$s",
+  "death.attack.sf_attender_mode.overbreeding": "%1$s multiplied too furiously",
+  "death.attack.sf_attender_mode.overbreeding.player": "%1$s died because %2$s multiplied too furiously"
 }

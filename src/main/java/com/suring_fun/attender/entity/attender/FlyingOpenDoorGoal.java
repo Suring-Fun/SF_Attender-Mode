@@ -31,8 +31,8 @@ public class FlyingOpenDoorGoal extends Goal {
      */
     @Override
     public boolean canUse() {
-        // Check if the mob is saddled or dying, in which case the goal cannot proceed.
-        if (this.mob.isSaddled() || this.mob.isDyingBrick()) {
+        // Check if the mob is dying, in which case the goal cannot proceed.
+        if (this.mob.isDyingBrick()) {
             return false;
         }
         // Decrement the scan delay counter.

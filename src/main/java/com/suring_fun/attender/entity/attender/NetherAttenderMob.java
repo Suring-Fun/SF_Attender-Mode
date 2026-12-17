@@ -59,6 +59,7 @@ public class NetherAttenderMob extends AttenderMob {
         this.goalSelector.addGoal(2, new CuriosityToObjectGoal(this, GOLD_PREDICATE));
         // Add a goal to consume blocks to multiply gold.
         this.goalSelector.addGoal(1, new ConsumeBlockToMultiplyOrGrowGoal(this, GOLD_PREDICATE));
+        this.goalSelector.addGoal(1, new FlyingOpenDoorGoal(this));
     }
 
     /**
@@ -82,6 +83,8 @@ public class NetherAttenderMob extends AttenderMob {
         // Incendiary explosion: sets fire around the crater!
         level.explode(
                 this,
+                getExplosionDamageSource(level),
+                null,
                 this.getX(),
                 this.getY(),
                 this.getZ(),

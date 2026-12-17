@@ -11,7 +11,10 @@
   "entity.sf_attender_mode.water_attender": "Морской трутень",
   "item.sf_attender_mode.water_attender_spawn_egg": "Яйцо призыва морского трутня",
   "entity.sf_attender_mode.cave_villager": "Пещерный житель",
-"entity.sf_attender_mode.cave_villager.cursed_name": "Пациент №%s",
-"item.sf_attender_mode.cave_villager_spawn_egg": "Яйцо призыва пещерного жителя"
-
+  "entity.sf_attender_mode.cave_villager.cursed_name": "Пациент №%s",
+  "item.sf_attender_mode.cave_villager_spawn_egg": "Яйцо призыва пещерного жителя",
+  "death.attack.sf_attender_mode.cringe": "%1$s взорвался от кринжа",
+  "death.attack.sf_attender_mode.cringe.player": "%1$s поплатился за кринж перед %2$s",
+  "death.attack.sf_attender_mode.overbreeding": "%1$s слишком бурно плодился",
+  "death.attack.sf_attender_mode.overbreeding.player": "%1$s умер от того, что %2$s слишком бурно плодился"
 }

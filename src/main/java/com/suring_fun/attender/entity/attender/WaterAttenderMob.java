@@ -5,8 +5,10 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.effect.MobEffectUtil;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.ai.control.FlyingMoveControl;
 import net.minecraft.world.entity.ai.control.SmoothSwimmingMoveControl;
 import net.minecraft.world.entity.ai.goal.RandomSwimmingGoal;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
@@ -48,28 +50,6 @@ public class WaterAttenderMob extends AttenderMob {
                 || state.is(Blocks.PRISMARINE_BRICKS);
     };
 
-    private int dryAirTicks = 0;
-
-    /**
-     * Constructs a new WaterAttenderMob.
-     *
-     * @param type  The entity type this mob will use.
-     * @param level The level context where the entity will be spawned.
-     */
-    public WaterAttenderMob(EntityType<? extends AttenderMob> type, Level level) {
-        super(type, level);
-        this.moveControl = new DirectSwimmingMoveControl(
-                this,
-                85, // maxTurnX: fast pitch up/down for diving and rising
-                85, // maxTurnY: responsive yaw turning
-                0.15f, // inWaterSpeedModifier: strong 3D thrust on X, Y, and Z
-                0.05f, // outsideWaterSpeedModifier: sluggish out of water
-                false, // applyGravity: false = neutral 3D underwater buoyancy (no constant sinking!)
-                0.0
-        );
-        this.setPathfindingMalus(PathType.WATER, 0.0f);
-    }
-
     /**
      * Adds curiosity goals to the mob's goal selector.
      * This sets up goals to interact with sea objects and consume blocks.
@@ -80,6 +60,19 @@ public class WaterAttenderMob extends AttenderMob {
                 new CuriosityToObjectGoal(this, CuriosityToObjectGoal.DOOR_PREDICATE).setModifier(3.5));
         this.goalSelector.addGoal(2, new CuriosityToObjectGoal(this, SEA_OBJECT_PREDICATE).setModifier(3.5));
         this.goalSelector.addGoal(1, new ConsumeBlockToMultiplyOrGrowGoal(this, SEA_OBJECT_PREDICATE));
+        this.goalSelector.addGoal(1, new FlyingOpenDoorGoal(this));
+    }
+
+    /**
+     * Constructs a new WaterAttenderMob.
+     *
+     * @param type  The entity type this mob will use.
+     * @param level The level context where the entity will be spawned.
+     */
+    public WaterAttenderMob(EntityType<? extends AttenderMob> type, Level level) {
+        super(type, level);
+        this.moveControl = new FlyingMoveControl<WaterAttenderMob>(this, 20, false);
+        this.setPathfindingMalus(PathType.WATER, 0.0f);
     }
 
     /**
@@ -113,10 +106,13 @@ public class WaterAttenderMob extends AttenderMob {
         // destroying ocean floor blocks
         level.explode(
                 this,
+                getExplosionDamageSource(level),
+                null,
                 this.getX(),
                 this.getY(),
                 this.getZ(),
                 radius,
+                false,
                 Level.ExplosionInteraction.NONE);
         level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, this.getX(), this.getY(), this.getZ(), 35, 1.5, 1.5, 1.5,
                 0.2);
@@ -172,27 +168,24 @@ public class WaterAttenderMob extends AttenderMob {
      */
     @Override
     protected void onAttenderTick(ServerLevel level) {
-        // Suffocate ("drown in air") if stranded out of water and rain for > 10
-        // seconds!
-        if (this.isInWater() || this.isInWaterOrRain()) {
-            this.dryAirTicks = 0;
-        } else if (!this.isDyingBrick()) {
-            this.dryAirTicks++;
-            if (this.dryAirTicks > 200 && this.dryAirTicks % 20 == 0) {
-                this.hurtServer(level, this.damageSources().dryOut(), 2.0f);
-            }
-        }
+        blowBubbles(level);
+    }
 
+    protected void blowBubbles(ServerLevel level) {
         if (this.isInWater()) {
-            // Bubble trail underwater
             if (level.getRandom().nextInt(3) == 0) {
+                // Bubble trail underwater
                 level.sendParticles(ParticleTypes.BUBBLE, this.getX(), this.getY() + 0.4, this.getZ(), 2, 0.25, 0.25,
                         0.25, 0.05);
             }
-        } else if (!this.isSaddled() && !this.isDyingBrick()) {
-            // Stranded on land: gently sinks toward water
-            this.setDeltaMovement(this.getDeltaMovement().add(0.0, -0.04, 0.0));
         }
+    }
+
+    protected int getAirSupplyDelta() {
+        if (isEyeInFluid(FluidTags.WATER)) {
+            return 4;
+        }
+        return -1;
     }
 
     /**
@@ -227,11 +220,10 @@ public class WaterAttenderMob extends AttenderMob {
 
     /**
      * Adds calm wandering goals to the mob's goal selector.
-     * This method is intentionally left empty.
      */
     @Override
     protected void addWanderingCalmGoal() {
-        // Keep it empty.
+        this.goalSelector.addGoal(5, new RandomSwimmingGoal(this, 5.0, 10));
     }
 
     /**
@@ -268,9 +260,11 @@ public class WaterAttenderMob extends AttenderMob {
                 stack.is(Items.NAUTILUS_SHELL);
     }
 
-    /**    (non-Javadoc)
+    /**
+     * (non-Javadoc)
      * 
-     * @see net.minecraft.world.entity.PathfinderMob#getWalkTargetValue(net.minecraft.core.BlockPos, net.minecraft.world.level.LevelReader)
+     * @see net.minecraft.world.entity.PathfinderMob#getWalkTargetValue(net.minecraft.core.BlockPos,
+     *      net.minecraft.world.level.LevelReader)
      */
     @Override
     public float getWalkTargetValue(BlockPos pos, LevelReader level) {

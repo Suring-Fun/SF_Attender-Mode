@@ -119,7 +119,7 @@ public class CuriosityToObjectGoal extends Goal {
      */
     @Override
     public boolean canUse() {
-        if (this.mob.isSaddled() || this.mob.isDyingBrick()) {
+        if (this.mob.isDyingBrick()) {
             return false;
         }
         if (this.restTicks > 0) {

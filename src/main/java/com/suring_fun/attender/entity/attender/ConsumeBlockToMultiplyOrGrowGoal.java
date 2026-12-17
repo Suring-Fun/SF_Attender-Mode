@@ -1,6 +1,7 @@
 package com.suring_fun.attender.entity.attender;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -41,7 +42,7 @@ public class ConsumeBlockToMultiplyOrGrowGoal extends Goal {
     public boolean canUse() {
         // Check if the mob is in a state where it cannot consume blocks (e.g., dying,
         // spawning babies).
-        if (this.mob.isDyingBrick() || this.mob.isSpawningBabies()) {
+        if (this.mob.isDyingBrick() || this.mob.isSpawningBabiesRightNow()) {
             return false;
         }
         // Check if the scan cooldown is active.
@@ -58,6 +59,9 @@ public class ConsumeBlockToMultiplyOrGrowGoal extends Goal {
     @Override
     public void start() {
         Level level = this.mob.level();
+        if (!(level instanceof ServerLevel serverLevel))
+            return;
+
         BlockPos origin = this.mob.blockPosition();
         // Iterate through a 3x3 area centered around the mob's position (including the
         // center block).
@@ -72,7 +76,7 @@ public class ConsumeBlockToMultiplyOrGrowGoal extends Goal {
                     this.mob.growUp();
                 } else {
                     // Trigger a visual effect related to the mob's state change.
-                    this.mob.startBabySpawningFlash();
+                    this.mob.startBabySpawningFlash(serverLevel);
                 }
                 break; // Stop searching once the first food item is found and consumed.
             }

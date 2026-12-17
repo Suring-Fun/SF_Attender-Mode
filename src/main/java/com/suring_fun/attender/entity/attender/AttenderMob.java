@@ -10,10 +10,12 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectUtil;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
@@ -39,6 +41,7 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.Blocks;
@@ -49,7 +52,10 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.function.BiPredicate;
 
+import org.apache.commons.lang3.EnumUtils;
 import org.jetbrains.annotations.Nullable;
+
+import com.suring_fun.attender.entity.ModDamageTypes;
 
 /**
  * A specialized PathfinderMob designed to act as an Attender, capable of
@@ -62,11 +68,11 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
             AttenderMob.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_SWELL_TICKS = SynchedEntityData.defineId(
             AttenderMob.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Boolean> DATA_DYING_BRICK = SynchedEntityData.defineId(
+    private static final EntityDataAccessor<Boolean> DATA_IS_DYING_BRICK = SynchedEntityData.defineId(
             AttenderMob.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_SADDLED = SynchedEntityData.defineId(
             AttenderMob.class, EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Boolean> DATA_SPAWNING_BABIES = SynchedEntityData.defineId(
+    private static final EntityDataAccessor<Boolean> DATA_IS_SPAWNING_BABIES_RIGHT_NOW = SynchedEntityData.defineId(
             AttenderMob.class, EntityDataSerializers.BOOLEAN);
 
     private static final Identifier BABY_SPEED_MODIFIER_ID = Identifier.fromNamespaceAndPath(
@@ -82,6 +88,9 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
     private int nextAutoBirthCooldown = 6000 + this.random.nextInt(6000);
     private float riddenImpulse = 0.0f;
     private boolean isEverBeenTouchedByPlayer;
+
+    @Nullable
+    private String explosionCause = null;
 
     /**
      * Constructs an AttenderMob.
@@ -118,9 +127,9 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         super.defineSynchedData(builder);
         builder.define(DATA_BABY_ID, false);
         builder.define(DATA_SWELL_TICKS, 0);
-        builder.define(DATA_DYING_BRICK, false);
+        builder.define(DATA_IS_DYING_BRICK, false);
         builder.define(DATA_SADDLED, false);
-        builder.define(DATA_SPAWNING_BABIES, false);
+        builder.define(DATA_IS_SPAWNING_BABIES_RIGHT_NOW, false);
     }
 
     /**
@@ -133,7 +142,6 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
             return;
         }
         this.goalSelector.addGoal(1, new SwellAndExplodeGoal(this));
-        this.goalSelector.addGoal(1, new FlyingOpenDoorGoal(this));
         this.addCuriosityGoals();
         this.goalSelector.addGoal(3, new FlyToTargetGoal(this, getChaseSpeedModifier()));
         this.addWanderingGoal();
@@ -179,6 +187,7 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         this.goalSelector.addGoal(2, new CuriosityToObjectGoal(this, CuriosityToObjectGoal.DOOR_PREDICATE));
         this.goalSelector.addGoal(2, new CuriosityToObjectGoal(this, REDSTONE_FOOD_PREDICATE));
         this.goalSelector.addGoal(1, new ConsumeBlockToMultiplyOrGrowGoal(this, REDSTONE_FOOD_PREDICATE));
+        this.goalSelector.addGoal(1, new FlyingOpenDoorGoal(this));
     }
 
     /**
@@ -212,12 +221,14 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         this.goalSelector.addGoal(2, new RandomLookAroundGoal(this));
 
         addWanderingCalmGoal();
+        addCuriosityGoals();
     }
 
     /**
      * Adds a calm wandering goal.
      */
     protected void addWanderingCalmGoal() {
+        this.goalSelector.addGoal(0, new RandomAirAndWaterFlyingGoal(this, 1.1));
         this.goalSelector.addGoal(0, new FloatGoal(this));
     }
 
@@ -257,11 +268,23 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
     protected void detonate(ServerLevel level, float radius) {
         level.explode(
                 this,
+                getExplosionDamageSource(level),
+                null, // Standard Explosion Calculator
                 this.getX(),
                 this.getY(),
                 this.getZ(),
                 radius,
+                false, // No fire.
                 Level.ExplosionInteraction.MOB);
+    }
+
+    protected DamageSource getExplosionDamageSource(ServerLevel level) {
+        var kind = EnumUtils.getEnum(ModDamageTypes.class, explosionCause);
+        if (kind != null) {
+            return kind.source(level, this);
+        }
+
+        return Explosion.getDefaultDamageSource(level, this);
     }
 
     /**
@@ -375,8 +398,7 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
                 SoundEvents.CHICKEN_EGG,
                 SoundSource.NEUTRAL,
                 0.8f,
-                1.1f
-        );
+                1.1f);
     }
 
     @Override
@@ -409,7 +431,7 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
      * @return true if the mob is in the dying brick state.
      */
     public boolean isDyingBrick() {
-        return this.getEntityData().get(DATA_DYING_BRICK);
+        return this.getEntityData().get(DATA_IS_DYING_BRICK);
     }
 
     /**
@@ -439,19 +461,32 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
      *
      * @return true if baby spawning is enabled.
      */
-    public boolean isSpawningBabies() {
-        return this.getEntityData().get(DATA_SPAWNING_BABIES);
+    public boolean isSpawningBabiesRightNow() {
+        return this.getEntityData().get(DATA_IS_SPAWNING_BABIES_RIGHT_NOW);
     }
 
     /**
      * Initiates the visual flash for baby spawning if conditions are met.
      */
-    public void startBabySpawningFlash() {
+    public void startBabySpawningFlash(ServerLevel level) {
         if (!this.isBaby() && !this.isDyingBrick() && this.babyChargeTicks <= 0) {
             this.babyChargeTicks = 40;
-            this.getEntityData().set(DATA_SPAWNING_BABIES, true);
+            this.getEntityData().set(DATA_IS_SPAWNING_BABIES_RIGHT_NOW, true);
             this.playSound(SoundEvents.TNT_PRIMED, 0.8f, 1.6f);
         }
+
+        level.sendParticles(
+            ParticleTypes.HEART,
+            this.getX(),
+            this.getY() + this.getBbHeight() * 0.5, // высота центра моба
+            this.getZ(),
+            7,    // количество частиц
+            0.35, // разброс по X
+            0.35, // разброс по Y
+            0.35, // разброс по Z
+            0.0   // скорость разлёта (для сердечек всегда 0.0)
+    );
+
     }
 
     // --- Lifecycle, Damage & Tick ---
@@ -535,7 +570,7 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         }
         if (isLethal && !this.isDyingBrick()) {
             this.setHealth(1.0f);
-            this.getEntityData().set(DATA_DYING_BRICK, true);
+            this.getEntityData().set(DATA_IS_DYING_BRICK, true);
             this.dyingFuseTicks = 20;
             this.setTarget(null);
             this.getNavigation().stop();
@@ -556,6 +591,17 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
             return;
         }
 
+        // Breath.
+        suffocateTick(serverLevel);
+
+        // Overbreeding calm.
+        if (!isSpawningBabiesRightNow()) {
+            spawnBabyOverbreedingTicks--;
+            if (spawnBabyOverbreedingTicks < 0) {
+                spawnBabyOverbreedingTicks = 0;
+            }
+        }
+
         // Control the gravity.
         boolean hasBuoyancy = !isDyingBrick() && (this.canFlyInAir() || this.isInWater());
         this.setNoGravity(hasBuoyancy);
@@ -563,9 +609,9 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         if (this.shouldDieFromCringe) {
             this.doorFrustration = 0;
             this.shouldDieFromCringe = false;
+            explosionCause = ModDamageTypes.CRINGE.name();
             this.kill(serverLevel);
         }
-
 
         this.onAttenderTick(serverLevel);
         // 1. Dying falling-brick fuse countdown
@@ -575,13 +621,17 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
             if (--this.dyingFuseTicks <= 0) {
                 boolean wasBaby = this.isBaby();
                 float radius = wasBaby ? 1.5f : 3.0f;
-                this.discard();
+
                 this.detonate(serverLevel, radius);
+
                 if (!wasBaby && serverLevel.getRandom().nextFloat() < 0.15f) {
                     this.spawnBabyPair(serverLevel);
                 }
+
                 if (!isSaddled())
                     this.awardKillLoot(serverLevel, wasBaby);
+
+                this.discard();
             }
             return;
         }
@@ -604,11 +654,11 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         // 4. Adult auto-birth & rapid baby-spawning flash countdown
         else if (this.getSwellTicks() == 0 && this.babyChargeTicks <= 0 && --this.nextAutoBirthCooldown <= 0) {
             this.nextAutoBirthCooldown = 6000 + this.random.nextInt(6000);
-            this.startBabySpawningFlash();
+            this.startBabySpawningFlash(serverLevel);
         }
         if (this.babyChargeTicks > 0) {
             if (--this.babyChargeTicks <= 0) {
-                this.getEntityData().set(DATA_SPAWNING_BABIES, false);
+                this.getEntityData().set(DATA_IS_SPAWNING_BABIES_RIGHT_NOW, false);
                 this.spawnBabyPair(serverLevel);
             }
         }
@@ -631,12 +681,21 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
         }
     }
 
+    int spawnBabyOverbreedingTicks = 0;
+
     /**
      * Spawns a pair of AttenderMob entities.
      *
      * @param level The server level where entities are spawned.
      */
     protected void spawnBabyPair(ServerLevel level) {
+        spawnBabyOverbreedingTicks += 100;
+        if (spawnBabyOverbreedingTicks >= 500) {
+            explosionCause = ModDamageTypes.OVERBREEDING.name();
+            kill(level);
+            return;
+        }
+
         this.playSound(SoundEvents.CHICKEN_EGG, 1.0f, 0.8f);
         EntityType<? extends AttenderMob> spawnType = this.getAttenderType();
         for (int i = 0; i < 2; i++) {
@@ -669,7 +728,7 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (!this.isSaddled() && !this.isDyingBrick() && stack.is(Items.SADDLE)) {
-            if (!this.level().isClientSide()) {
+            if (this.level() instanceof ServerLevel serverLevel) {
                 this.setSaddled(true);
                 stack.consume(1, player);
                 this.level().playSound(null, this, SoundEvents.HORSE_SADDLE, SoundSource.NEUTRAL, 1.0f, 1.0f);
@@ -678,19 +737,19 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
             return InteractionResult.SUCCESS;
         }
         if (!this.isDyingBrick() && this.babyChargeTicks <= 0 && isConsumableByMob(stack)) {
-            if (!this.level().isClientSide()) {
+            if (this.level() instanceof ServerLevel serverLevel) {
                 stack.consume(1, player);
                 if (this.isBaby()) {
                     growUp();
                 } else {
-                    this.startBabySpawningFlash();
+                    this.startBabySpawningFlash(serverLevel);
                 }
                 isEverBeenTouchedByPlayer = true;
             }
             return InteractionResult.SUCCESS;
         }
         if (this.isSaddled() && !this.isVehicle() && !player.isSecondaryUseActive()) {
-            if (!this.level().isClientSide()) {
+            if (this.level() instanceof ServerLevel serverLevel) {
                 player.startRiding(this);
                 isEverBeenTouchedByPlayer = true;
             }
@@ -817,16 +876,19 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
     @Override
     protected void addAdditionalSaveData(ValueOutput output) {
         super.addAdditionalSaveData(output);
+        if (explosionCause != null)
+            output.putString("explosionCause", explosionCause);
+        output.putInt("spawnBabyOverbreedingTicks", spawnBabyOverbreedingTicks);
         output.putBoolean("isBaby", this.isBaby());
-        output.putBoolean("saddled", this.isSaddled());
+        output.putBoolean("isSaddled", this.isSaddled());
         output.putInt("swellTicks", this.getSwellTicks());
         output.putInt("babyGrowTicks", this.babyGrowTicks);
         output.putInt("nextAutoBirthCooldown", this.nextAutoBirthCooldown);
         output.putInt("doorFrustration", this.doorFrustration);
         output.putBoolean("shouldDieFromCringe", this.shouldDieFromCringe);
-        output.putBoolean("dyingBrick", this.isDyingBrick());
+        output.putBoolean("isDyingBrick", this.isDyingBrick());
         output.putInt("dyingFuseTicks", this.dyingFuseTicks);
-        output.putBoolean("spawningBabies", this.isSpawningBabies());
+        output.putBoolean("isSpawningBabiesRightNow", this.isSpawningBabiesRightNow());
         output.putInt("babyChargeTicks", this.babyChargeTicks);
         output.putBoolean("isEverBeenTouchedByPlayer", isEverBeenTouchedByPlayer);
     }
@@ -838,17 +900,21 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
      */
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
+        super.readAdditionalSaveData(input);
+        spawnBabyOverbreedingTicks = input.getIntOr("spawnBabyOverbreedingTicks", 0);
+        explosionCause = input.getStringOr("explosionCause", null);
         setBaby(input.getBooleanOr("isBaby", false));
         this.babyGrowTicks = input.getIntOr("babyGrowTicks", 0);
         super.readAdditionalSaveData(input);
-        this.setSaddled(input.getBooleanOr("saddled", false));
+        this.setSaddled(input.getBooleanOr("isSaddled", false));
         this.setSwellTicks(input.getIntOr("swellTicks", 0));
         this.nextAutoBirthCooldown = input.getIntOr("nextAutoBirthCooldown", 8000);
         this.doorFrustration = input.getIntOr("doorFrustration", 0);
         this.shouldDieFromCringe = input.getBooleanOr("shouldDieFromCringe", false) || this.doorFrustration >= 500;
-        this.getEntityData().set(DATA_DYING_BRICK, input.getBooleanOr("dyingBrick", false));
+        this.getEntityData().set(DATA_IS_DYING_BRICK, input.getBooleanOr("isDyingBrick", false));
         this.dyingFuseTicks = input.getIntOr("dyingFuseTicks", 0);
-        this.getEntityData().set(DATA_SPAWNING_BABIES, input.getBooleanOr("spawningBabies", false));
+        this.getEntityData().set(DATA_IS_SPAWNING_BABIES_RIGHT_NOW,
+                input.getBooleanOr("isSpawningBabiesRightNow", false));
         this.babyChargeTicks = input.getIntOr("babyChargeTicks", 0);
         this.isEverBeenTouchedByPlayer = input.getBooleanOr("isEverBeenTouchedByPlayer",
                 this.isEverBeenTouchedByPlayer);
@@ -889,5 +955,79 @@ public class AttenderMob extends PathfinderMob implements Enemy, DoorListener {
     public void setCustomName(@org.jspecify.annotations.Nullable Component name) {
         isEverBeenTouchedByPlayer = true;
         super.setCustomName(name);
+    }
+
+    /**
+     * Calculates delta for air supply logic.
+     *
+     * @return delta of current air supply based on entity
+     *         state.
+     * @see #increaseAirSupply(int)
+     * @see #canBreatheUnderwater()
+     */
+    protected int getAirSupplyDelta() {
+        if (isEyeInFluid(FluidTags.WATER)) {
+            return MobEffectUtil.hasWaterBreathing(this) ? 4 : -1;
+        }
+
+        // Keep it currently. In vanilla minecraft entities
+        // won't drown out of lava.
+        // if (isEyeInFluid(FluidTags.LAVA)) {
+        // return this.fireImmune() ? 4 : -1;
+        // }
+        return 4;
+    }
+
+    /**
+     * Vanilla minecraft air-supply on air logic overriden to
+     * handle it manually.
+     *
+     * @param currentAir current air supply to change.
+     * @see #suffocateTick(ServerLevel)
+     */
+    @Override
+    protected int increaseAirSupply(int currentAir) {
+        // Override it to handle air supply manually.
+        return currentAir;
+    }
+
+    /**
+     * Vanilla minecraft air-drowning underwater logic overriden
+     * to handle it manually.
+     *
+     * @see #suffocateTick(ServerLevel)
+     */
+    @Override
+    public boolean canBreatheUnderwater() {
+        return true;
+    }
+
+    /**
+     * Forwards suffocation state next frame.
+     * 
+     * @param level
+     * @see #getAirSupplyDelta()
+     */
+    void suffocateTick(ServerLevel level) {
+
+        // Air supply is always fixed (due to overloads).
+        // So, we have to handle supply/suffocate by our own.
+        // Use built-in `airSupply` synced property to get
+        // correct air supply bar while we riding on mob.
+
+        int delta = getAirSupplyDelta();
+
+        int maxVal = getMaxAirSupply();
+
+        int newVal = getAirSupply() + delta;
+
+        if (newVal <= -20) {
+            newVal = 0;
+            this.hurtServer(level, damageSources().drown(), 2.0f);
+        } else if (newVal > maxVal) {
+            newVal = maxVal;
+        }
+
+        setAirSupply(newVal);
     }
 }

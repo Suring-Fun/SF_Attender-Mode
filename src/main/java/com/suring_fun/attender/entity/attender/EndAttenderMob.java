@@ -19,18 +19,21 @@ import net.minecraft.world.phys.Vec3;
 import java.util.function.BiPredicate;
 
 /**
- * A specialized version of AttenderMob designed to interact with specific end-game blocks
+ * A specialized version of AttenderMob designed to interact with specific
+ * end-game blocks
  * (like Chorus Flower or Chorus Plant) for its curiosity goals.
  */
 public class EndAttenderMob extends AttenderMob {
 
     /**
-     * Predicate to check if a given block position contains an object that triggers the End Attender's curiosity goals.
+     * Predicate to check if a given block position contains an object that triggers
+     * the End Attender's curiosity goals.
      * This predicate checks for Chorus Flower, Chorus Plant, or Purpur Block.
      *
      * @param level The level whose block states are to be checked.
-     * @param pos The BlockPos to check.
-     * @return true if the block state matches one of the specified end-game blocks, false otherwise.
+     * @param pos   The BlockPos to check.
+     * @return true if the block state matches one of the specified end-game blocks,
+     *         false otherwise.
      */
     public static final BiPredicate<Level, BlockPos> END_OBJECT_PREDICATE = (level, pos) -> {
         BlockState state = level.getBlockState(pos);
@@ -44,7 +47,7 @@ public class EndAttenderMob extends AttenderMob {
     /**
      * Constructs an EndAttenderMob.
      *
-     * @param type The entity type this mob will use.
+     * @param type  The entity type this mob will use.
      * @param level The level where the entity will spawn.
      */
     public EndAttenderMob(EntityType<? extends AttenderMob> type, Level level) {
@@ -53,7 +56,8 @@ public class EndAttenderMob extends AttenderMob {
 
     /**
      * Overrides the method to configure the curiosity goals for this mob.
-     * This sets up goals to interact with doors, end-game objects, and consume blocks.
+     * This sets up goals to interact with doors, end-game objects, and consume
+     * blocks.
      */
     @Override
     protected void addCuriosityGoals() {
@@ -63,6 +67,7 @@ public class EndAttenderMob extends AttenderMob {
         this.goalSelector.addGoal(2, new CuriosityToObjectGoal(this, END_OBJECT_PREDICATE));
         // Add a goal to consume a block if the block matches the end-game criteria.
         this.goalSelector.addGoal(1, new ConsumeBlockToMultiplyOrGrowGoal(this, END_OBJECT_PREDICATE));
+        this.goalSelector.addGoal(1, new FlyingOpenDoorGoal(this));
     }
 
     /**
@@ -77,9 +82,10 @@ public class EndAttenderMob extends AttenderMob {
 
     /**
      * Awards loot when the mob is killed.
-     * This method handles awarding Experience Orbs and item drops based on whether the mob was a baby.
+     * This method handles awarding Experience Orbs and item drops based on whether
+     * the mob was a baby.
      *
-     * @param level The server level where loot should be added.
+     * @param level   The server level where loot should be added.
      * @param wasBaby Indicates whether the mob was a baby when killed.
      */
     @Override
@@ -103,7 +109,8 @@ public class EndAttenderMob extends AttenderMob {
 
     /**
      * Handles the logic executed every tick for the AttenderMob.
-     * This includes managing teleport cooldowns and handling particle effects and blink mechanics.
+     * This includes managing teleport cooldowns and handling particle effects and
+     * blink mechanics.
      *
      * @param level The server level context.
      */
@@ -135,9 +142,9 @@ public class EndAttenderMob extends AttenderMob {
      * Executes the visual and movement effects for the teleport blink.
      *
      * @param level The server level context.
-     * @param x The target X coordinate for the blink.
-     * @param y The target Y coordinate for the blink.
-     * @param z The target Z coordinate for the blink.
+     * @param x     The target X coordinate for the blink.
+     * @param y     The target Y coordinate for the blink.
+     * @param z     The target Z coordinate for the blink.
      */
     private void blinkTo(ServerLevel level, double x, double y, double z) {
         // Send particles for the initial blink.

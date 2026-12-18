@@ -185,26 +185,6 @@ public class CaveVillagerNavigation extends PathNavigation {
                 }
             }
         }
-
-        // Centering on narrow blocks (rails, fences, walls, stairs)
-        BlockPos mobPos = this.mob.blockPosition();
-        BlockState currentState = this.level.getBlockState(mobPos);
-        BlockState belowState = this.level.getBlockState(mobPos.below());
-        boolean onNarrowOrClimbable = currentState.is(BlockTags.CLIMBABLE)
-                || belowState.is(BlockTags.CLIMBABLE)
-                || currentState.getBlock() instanceof TrapDoorBlock
-                || belowState.getBlock() instanceof TrapDoorBlock
-                || currentState.is(BlockTags.RAILS)
-                || currentState.is(BlockTags.FENCES)   // Added
-                || currentState.is(BlockTags.WALLS);   // Added
-
-        if (onNarrowOrClimbable) {
-            Vec3 vel = this.mob.getDeltaMovement();
-            this.mob.setDeltaMovement(
-                    vel.x + (targetX - this.mob.getX()) * 0.20,
-                    vel.y,
-                    vel.z + (targetZ - this.mob.getZ()) * 0.20);
-        }
     }
 
     /**

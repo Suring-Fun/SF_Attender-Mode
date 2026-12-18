@@ -24,6 +24,7 @@ import com.suring_fun.attender.block.ModBlocks;
 import com.suring_fun.attender.entity.ModEntities;
 import com.suring_fun.attender.entity.attender.AttenderMob;
 import com.suring_fun.attender.entity.cave_villager.CaveVillager;
+import com.suring_fun.attender.entity.cave_villager.GlobalFollowMilitiaCalculator;
 import com.suring_fun.attender.item.ModItems;
 import com.suring_fun.attender.loot.TowerChestPoolEntry;
 import com.suring_fun.attender.mixin.MobAccessor;
@@ -77,6 +78,7 @@ public class SF_AttenderMode implements ModInitializer {
                 BuiltInRegistries.FEATURE_TYPE,
                 id("underground_rail_bridge"),
                 UndergroundRailBridgeFeature.CODEC);
+
         Registry.register(
                 BuiltInRegistries.FEATURE_TYPE,
                 id("underground_house"),
@@ -156,6 +158,10 @@ public class SF_AttenderMode implements ModInitializer {
 
         // Register the regeneration handler for the Blasted Wastes biome
         BlastedWastesRegenHandler.register();
+
+        // Registers default instance of GlobalFollowMilitiaCalculator to
+        // handle CaveVillager movenment.
+        GlobalFollowMilitiaCalculator.registerDefault();
 
         LOGGER.info("DONE!");
     }

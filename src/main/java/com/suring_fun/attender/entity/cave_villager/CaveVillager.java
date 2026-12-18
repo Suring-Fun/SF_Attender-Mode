@@ -52,11 +52,16 @@ import com.suring_fun.attender.entity.attender.AttenderMob;
 import com.suring_fun.attender.entity.attender.DoorUtils;
 
 /**
- * Represents a Villager entity that can be a RangedAttackMob, specifically designed
+ * Represents a Villager entity that can be a RangedAttackMob, specifically
+ * designed
  * for cave environments, potentially featuring unique AI behaviors related to
  * passages and traps.
+ * MilitaNode is implemented via mixin (LivingEntity).
  */
 public class CaveVillager extends Villager implements RangedAttackMob {
+
+    private final float MAX_COMBAT_RANGE_FROM_LEADER = 16.0f;
+    private final float MAX_COMBAT_RANGE_FROM_LEADER_SQRT = MAX_COMBAT_RANGE_FROM_LEADER * MAX_COMBAT_RANGE_FROM_LEADER;
 
     /**
      * EntityDataAccessor for storing whether the villager is cursed.
@@ -73,7 +78,7 @@ public class CaveVillager extends Villager implements RangedAttackMob {
     /**
      * Constructs a new CaveVillager.
      *
-     * @param type The entity type this villager will use.
+     * @param type  The entity type this villager will use.
      * @param level The level this villager will be spawned in.
      */
     public CaveVillager(EntityType<? extends Villager> type, Level level) {
@@ -86,7 +91,8 @@ public class CaveVillager extends Villager implements RangedAttackMob {
     private boolean isPlayerNearby = false;
 
     /**
-     * Updates the AI state every tick. This method handles checks for nearby players
+     * Updates the AI state every tick. This method handles checks for nearby
+     * players
      * and manages the villager's state based on proximity to other entities.
      */
     @Override
@@ -94,12 +100,13 @@ public class CaveVillager extends Villager implements RangedAttackMob {
         // Check for player proximity every 20 ticks (1 time per second)
         if ((this.tickCount % 20) == 0 && !this.level().isClientSide()) {
             this.isPlayerNearby = this.getTarget() != null
-                    || MilitiaNodeUtils.getLeader(this) != null
+                    || MilitiaNodeUtils.getLeaderSafe((MilitiaNode) this) != null
                     || this.isTrading()
                     || this.level().getNearestPlayer(this, 32.0) != null;
         }
 
-        // If no one is nearby, the villager "sleeps": it stops rotating AI and searching for paths.
+        // If no one is nearby, the villager "sleeps": it stops rotating AI and
+        // searching for paths.
         if (!this.level().isClientSide() && !this.isPlayerNearby) {
             return;
         }
@@ -158,7 +165,7 @@ public class CaveVillager extends Villager implements RangedAttackMob {
         this.getEntityData().set(DATA_CURSED, cursed);
         if (!this.level().isClientSide()) {
             if (!cursed) {
-                MilitiaNodeUtils.unlink(this);
+                MilitiaNodeUtils.eject((MilitiaNode) this);
             }
             this.rebuildAiGoals();
         }
@@ -181,7 +188,8 @@ public class CaveVillager extends Villager implements RangedAttackMob {
      */
     @Override
     public int getMaxFallDistance() {
-        return 2; // Damage from falling occurs only from 4 blocks; the value 2 allows safely exiting a fence (1.5 blocks), but prevents jumping from cliffs.
+        return 2; // Damage from falling occurs only from 4 blocks; the value 2 allows safely
+                  // exiting a fence (1.5 blocks), but prevents jumping from cliffs.
     }
 
     /**
@@ -191,7 +199,7 @@ public class CaveVillager extends Villager implements RangedAttackMob {
      */
     @Override
     public boolean isPushable() {
-        if (this.isCursed() && MilitiaNodeUtils.getLeader(this) != null && this.getTarget() == null
+        if (this.isCursed() && MilitiaNodeUtils.getLeaderSafe((MilitiaNode) this) != null && this.getTarget() == null
                 && !this.getNavigation().isDone()) {
             return false;
         }
@@ -205,7 +213,7 @@ public class CaveVillager extends Villager implements RangedAttackMob {
      */
     @Override
     public void remove(RemovalReason reason) {
-        MilitiaNodeUtils.unlink(this);
+        MilitiaNodeUtils.eject((MilitiaNode) this);
         super.remove(reason);
     }
 
@@ -235,38 +243,32 @@ public class CaveVillager extends Villager implements RangedAttackMob {
 
     /**
      * Custom AI step executed on the server side, overriding the default AI logic.
-     * This method handles complex interactions like target management and passage opening/closing.
+     * This method handles complex interactions like target management and passage
+     * opening/closing.
      *
      * @param level The server level.
      */
     @Override
     public void customServerAiStep(ServerLevel level) {
-        LivingEntity leader = MilitiaNodeUtils.getLeader(this);
 
         if (this.isCursed() && this.getTarget() != null) {
             LivingEntity currentTarget = this.getTarget();
 
             // 1. Reset aggression if the player has taken up a weapon in hand
-            if (currentTarget instanceof Player player && hasWeaponInAnyHand(player)) {
+            if (currentTarget instanceof Player player && canBeLeader(player)) {
                 this.setTarget(null);
-            }
-            // 2. "Pull back" the combatant: if they are in a line but have moved further than 10 blocks from their leader
-            else if (leader != null && leader.isAlive()) {
-                double maxLeashDistSqr = 10.0 * 10.0;
-                if (this.distanceToSqr(leader) > maxLeashDistSqr
-                        || currentTarget.distanceToSqr(leader) > maxLeashDistSqr) {
-                    this.setTarget(null);
-                    this.getNavigation().moveTo(leader, 0.85);
-                }
             }
         }
 
-        // Always update the closing of previously opened doors/passages, even in sleep mode
+        // Always update the closing of previously opened doors/passages, even in sleep
+        // mode
         if (!this.openedPassages.isEmpty()) {
             closePassedDoorsAndTrapdoors(level);
         }
 
-        if (this.getTarget() == null && leader == null && (this.tickCount & 3) != 0
+        // Slow down nav updating in far.
+        if (this.getTarget() == null && MilitiaNodeUtils.getLeaderSafe((MilitiaNode) this) == null
+                && (this.tickCount & 3) != 0
                 && level.getNearestPlayer(this, 48.0) == null) {
             return;
         }
@@ -298,7 +300,7 @@ public class CaveVillager extends Villager implements RangedAttackMob {
      * Attempts to open a passage at a specific block position.
      *
      * @param level The server level.
-     * @param pos The block position to check.
+     * @param pos   The block position to check.
      */
     private void tryOpenPassageAt(ServerLevel level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
@@ -349,10 +351,11 @@ public class CaveVillager extends Villager implements RangedAttackMob {
     private long lastRestockTime = 0L;
 
     /**
-     * Handles interaction with other mobs. This method manages the villager's restock timing.
+     * Handles interaction with other mobs. This method manages the villager's
+     * restock timing.
      *
      * @param player The player interacting with the mob.
-     * @param hand The hand used for interaction.
+     * @param hand   The hand used for interaction.
      * @return The interaction result.
      */
     @Override
@@ -376,7 +379,8 @@ public class CaveVillager extends Villager implements RangedAttackMob {
     }
 
     /**
-     * Rebuilds and sets the AI goals based on the current state (cursed status, held items).
+     * Rebuilds and sets the AI goals based on the current state (cursed status,
+     * held items).
      */
     public void rebuildAiGoals() {
         this.goalSelector.removeAllGoals(g -> true);
@@ -391,15 +395,16 @@ public class CaveVillager extends Villager implements RangedAttackMob {
         if (this.isCursed()) {
             this.goalSelector.addGoal(1, new AvoidEntityGoal<>(this, AttenderMob.class, 8.0f, 0.65, 0.8, (target) -> {
                 var attender = (AttenderMob) target;
-                return attender.isDyingBrick();
+                return attender.isDyingBrick() || (attender.getSwellTicks() > 20);
             }));
         } else {
             this.goalSelector.addGoal(1, new AvoidEntityGoal<>(this, AttenderMob.class, 8.0f, 0.65, 0.8, (target) -> {
                 var attender = (AttenderMob) target;
-                return !hasBow || attender.isDyingBrick();
+                return !hasBow || attender.isDyingBrick() || (attender.getSwellTicks() > 15);
             }));
         }
-        // 2: Combat (shooting with bow or melee with spear) — overrides wandering and formation
+        // 2: Combat (shooting with bow or melee with spear) — overrides wandering and
+        // formation
         // instantly
         if (hasBow) {
             this.goalSelector.addGoal(2, new VillagerBowAttackGoal(this, 0.8, 25, 15.0f));
@@ -408,13 +413,14 @@ public class CaveVillager extends Villager implements RangedAttackMob {
         }
         // 3: Formation in a militia behind a player with a weapon (doubly linked list)
         if (this.isCursed()) {
-            this.goalSelector.addGoal(3, new FollowArmedMilitiaGoal(this, 0.75, 12.0, 2.0, 20));
+            this.goalSelector.addGoal(3, new FollowMilitiaGoal(this, 0.75, 12.0, 2.0));
         }
         // 4: "Eternal party" — interaction with random blocks within a 5x5x5 radius
         this.goalSelector.addGoal(4, new InteractWithRandomBlockGoal(this));
         // 5–7: Looking at the player and background wandering
         this.goalSelector.addGoal(5, new LookAtPlayerGoal(this, Player.class, 8.0f));
-        // this.goalSelector.addGoal(6, new WaterAvoidingRandomStrollGoal(this, 0.45, 0.004f));
+        // this.goalSelector.addGoal(6, new WaterAvoidingRandomStrollGoal(this, 0.45,
+        // 0.004f));
         this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
         // --- SELECTION OF TARGETS (targetSelector) ---
         this.targetSelector.addGoal(1, new HurtByTargetGoal(this, CaveVillager.class).setAlertOthers());
@@ -429,10 +435,10 @@ public class CaveVillager extends Villager implements RangedAttackMob {
                         if (target instanceof CaveVillager villager)
                             return !villager.isCursed();
                         if (target instanceof Player player)
-                            return !hasWeaponInAnyHand(player);
-                        LivingEntity leader = MilitiaNodeUtils.getLeader(this);
+                            return !canBeLeader(player);
+                        LivingEntity leader = (LivingEntity) MilitiaNodeUtils.getLeaderSafe((MilitiaNode) this);
                         if (leader != null && leader.isAlive()) {
-                            if (target.distanceToSqr(leader) > 81.0) {
+                            if (target.distanceToSqr(leader) > (MAX_COMBAT_RANGE_FROM_LEADER_SQRT)) {
                                 return false;
                             }
                         }
@@ -453,7 +459,8 @@ public class CaveVillager extends Villager implements RangedAttackMob {
     }
 
     /**
-     * Checks if the player is holding a melee weapon in either the main or offhand slot.
+     * Checks if the player is holding a melee weapon in either the main or offhand
+     * slot.
      *
      * @param player The player entity to check.
      * @return true if a melee weapon is present in either hand, false otherwise.
@@ -482,7 +489,7 @@ public class CaveVillager extends Villager implements RangedAttackMob {
     /**
      * Performs a ranged attack using a bow.
      *
-     * @param target The entity being targeted.
+     * @param target   The entity being targeted.
      * @param velocity The initial velocity for the projectile.
      */
     @Override
@@ -500,12 +507,13 @@ public class CaveVillager extends Villager implements RangedAttackMob {
     }
 
     /**
-     * Sets up the villager's data, including profession and initial equipment, upon spawning.
+     * Sets up the villager's data, including profession and initial equipment, upon
+     * spawning.
      *
-     * @param level The server level.
+     * @param level      The server level.
      * @param profession The profession data to apply.
-     * @param biomeType The biome type to apply.
-     * @param cursed Whether the villager should be cursed.
+     * @param biomeType  The biome type to apply.
+     * @param cursed     Whether the villager should be cursed.
      */
     public void setupCaveVillager(ServerLevel level, Holder profession,
             Holder biomeType, boolean cursed) {
@@ -547,5 +555,25 @@ public class CaveVillager extends Villager implements RangedAttackMob {
         super.readAdditionalSaveData(input);
         this.setCursed(input.getBooleanOr("cursed", false));
         lastRestockTime = input.getLongOr("lastRestockTime", 0);
+    }
+
+    /**
+     * Checks if a given entity is a valid leader for combat purposes.
+     * This check is stricter than the general linkage check, focusing on combat
+     * readiness.
+     *
+     * @param leader The entity being checked as a potential combat leader.
+     * @return true if the leader is valid for combat, false otherwise.
+     */
+    public static boolean canBeLeader(LivingEntity leader) {
+        if (leader == null || !leader.isAlive() || leader.isRemoved()) {
+            return false;
+        }
+
+        if (leader instanceof Player player && !player.isSpectator()) {
+            return CaveVillager.hasWeaponInAnyHand(player);
+        }
+
+        return false;
     }
 }

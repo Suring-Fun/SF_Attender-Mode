@@ -5,7 +5,6 @@ import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 
-import com.suring_fun.attender.entity.cave_villager.CaveVillager;
 import com.suring_fun.attender.entity.cave_villager.MilitiaNode;
 
 /**
@@ -20,14 +19,14 @@ public abstract class LivingEntityMilitiaMixin implements MilitiaNode {
      */
     @Unique
     @Nullable
-    private LivingEntity attender$militiaLeader;
+    private MilitiaNode sf_attender_mode$militiaLeader;
 
     /**
      * A unique, nullable field to hold the militia follower entity.
      */
     @Unique
     @Nullable
-    private CaveVillager attender$militiaFollower;
+    private MilitiaNode sf_attender_mode$militiaFollower;
 
     /**
      * Gets the militia leader associated with this entity.
@@ -36,8 +35,8 @@ public abstract class LivingEntityMilitiaMixin implements MilitiaNode {
      */
     @Override
     @Nullable
-    public LivingEntity attender$getMilitiaLeader() {
-        return this.attender$militiaLeader;
+    public MilitiaNode sf_attender_mode$getMilitiaLeader() {
+        return this.sf_attender_mode$militiaLeader;
     }
 
     /**
@@ -46,8 +45,8 @@ public abstract class LivingEntityMilitiaMixin implements MilitiaNode {
      * @param leader The LivingEntity to set as the militia leader.
      */
     @Override
-    public void attender$setMilitiaLeader(@Nullable LivingEntity leader) {
-        this.attender$militiaLeader = leader;
+    public void sf_attender_mode$setMilitiaLeader(@Nullable MilitiaNode leader) {
+        this.sf_attender_mode$militiaLeader = leader;
     }
 
     /**
@@ -57,8 +56,8 @@ public abstract class LivingEntityMilitiaMixin implements MilitiaNode {
      */
     @Override
     @Nullable
-    public CaveVillager attender$getMilitiaFollower() {
-        return this.attender$militiaFollower;
+    public MilitiaNode sf_attender_mode$getMilitiaFollower() {
+        return this.sf_attender_mode$militiaFollower;
     }
 
     /**
@@ -67,7 +66,7 @@ public abstract class LivingEntityMilitiaMixin implements MilitiaNode {
      * @param follower The CaveVillager to set as the militia follower.
      */
     @Override
-    public void attender$setMilitiaFollower(@Nullable CaveVillager follower) {
-        this.attender$militiaFollower = follower;
+    public void sf_attender_mode$setMilitiaFollower(@Nullable MilitiaNode follower) {
+        this.sf_attender_mode$militiaFollower = follower;
     }
 }

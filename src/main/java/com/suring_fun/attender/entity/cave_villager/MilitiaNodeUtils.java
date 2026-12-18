@@ -2,198 +2,204 @@ package com.suring_fun.attender.entity.cave_villager;
 
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.Set;
+import java.util.function.Function;
+
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Utility class for managing relationships and structure within the MilitiaNode system,
+ * Utility class for managing relationships and structure within the MilitiaNode
+ * system,
  * specifically dealing with MilitiaNodes, Leaders, and Followers.
  */
 public final class MilitiaNodeUtils {
-
-    /**
-     * Private constructor to prevent instantiation of this utility class.
-     */
-    private MilitiaNodeUtils() {
-    }
-
-    /**
-     * Retrieves the leader of a given LivingEntity if it is part of a MilitiaNode structure.
-     *
-     * @param entity The LivingEntity to check.
-     * @return The leader if the entity is a MilitiaNode, otherwise null.
-     */
-    @Nullable
-    public static LivingEntity getLeader(LivingEntity entity) {
-        // Check if the entity is an instance of MilitiaNode and return its leader.
-        return entity instanceof MilitiaNode node ? node.attender$getMilitiaLeader() : null;
-    }
-
-    /**
-     * Retrieves the follower of a given LivingEntity if it is part of a MilitiaNode structure.
-     *
-     * @param entity The LivingEntity to check.
-     * @return The follower if the entity is a MilitiaNode, otherwise null.
-     */
-    @Nullable
-    public static CaveVillager getFollower(LivingEntity entity) {
-        // Check if the entity is an instance of MilitiaNode and return its follower.
-        return entity instanceof MilitiaNode node ? node.attender$getMilitiaFollower() : null;
-    }
-
-    /**
-     * Checks if the follower associated with a given leader is valid and cleans up the link if the follower is dead or removed.
-     *
-     * @param leader The entity considered as the leader.
-     * @return The valid CaveVillager follower, or null if the follower is invalid or the leader is not a MilitiaNode.
-     */
-    @Nullable
-    public static CaveVillager getValidFollower(LivingEntity leader) {
-        CaveVillager follower = getFollower(leader);
-        if (follower == null) {
+    public static MilitiaNode getLastNodeItem(MilitiaNode node, int maxDepth,
+            Function<MilitiaNode, MilitiaNode> nodeSelector) {
+        if (node == null) {
+            // We're searching in nowhere.
             return null;
         }
-        // Check if the follower is alive, not removed, is cursed, and if its leader matches the provided leader.
-        if (!follower.isAlive() || follower.isRemoved() || !follower.isCursed() || getLeader(follower) != leader) {
-            // If the follower is invalid, attempt to clean up the link on the leader node.
-            if (leader instanceof MilitiaNode node) {
-                node.attender$setMilitiaFollower(null);
-            }
-            return null;
-        }
-        return follower;
-    }
 
-    /**
-     * Carefully removes a villager from the list and closes the resulting gap between its leader and follower.
-     * This method handles the necessary pointer adjustments in the chain.
-     *
-     * @param villager The CaveVillager to unlink from the chain.
-     */
-    public static void unlink(CaveVillager villager) {
-        // Ensure the villager is part of a MilitiaNode structure.
-        if (!(villager instanceof MilitiaNode node)) {
-            return;
-        }
+        var visited = Collections.newSetFromMap(new IdentityHashMap<>());
 
-        // Retrieve the entities linked to the villager.
-        LivingEntity prev = node.attender$getMilitiaLeader();
-        CaveVillager next = node.attender$getMilitiaFollower();
+        MilitiaNode current = node;
 
-        // Check if the villager is the follower of the previous entity.
-        if (prev instanceof MilitiaNode prevNode && prevNode.attender$getMilitiaFollower() == villager) {
-            // If so, update the previous node's follower to the next entity in the chain.
-            prevNode.attender$setMilitiaFollower(next);
-        }
-        // Check if the villager is the leader of the next entity.
-        if (next instanceof MilitiaNode nextNode && nextNode.attender$getMilitiaLeader() == villager) {
-            // If so, update the next node's leader to the previous entity in the chain.
-            nextNode.attender$setMilitiaLeader(prev);
-        }
-
-        // Clear the links for the villager itself.
-        node.attender$setMilitiaLeader(null);
-        node.attender$setMilitiaFollower(null);
-    }
-
-    /**
-     * Inserts a novice villager immediately after a target entity (player or other combatant) within the chain.
-     * This method manages the necessary linking between the target and the novice, and adjusts the subsequent link if necessary.
-     *
-     * @param target The entity immediately preceding the novice in the chain (e.g., a Player or another combatant).
-     * @param novice The CaveVillager to be inserted after the target.
-     */
-    public static void insertAfter(LivingEntity target, CaveVillager novice) {
-        // Check if both entities are MilitiaNodes.
-        if (target == novice || !(target instanceof MilitiaNode targetNode) || !(novice instanceof MilitiaNode noviceNode)) {
-            return;
-        }
-
-        // 1. Remove the novice from its current position if it is already in a chain.
-        unlink(novice);
-
-        // 2. Get the valid follower that should follow the target.
-        CaveVillager nextAfterTarget = getValidFollower(target);
-
-        // 3. Link target -> novice.
-        targetNode.attender$setMilitiaFollower(novice);
-        noviceNode.attender$setMilitiaLeader(target);
-
-        // 4. If there was a follower after the target, place it behind the novice.
-        if (nextAfterTarget != null && nextAfterTarget != novice && nextAfterTarget instanceof MilitiaNode nextNode) {
-            noviceNode.attender$setMilitiaFollower(nextAfterTarget);
-            nextNode.attender$setMilitiaLeader(novice);
-        }
-    }
-
-    /**
-     * Ascends up the chain from any node towards the root player, with protection against cycles.
-     *
-     * @param start The starting entity in the chain.
-     * @param maxSteps The maximum number of steps allowed to prevent infinite loops.
-     * @return The root Player if found, otherwise null.
-     */
-    @Nullable
-    public static Player resolveRootPlayer(LivingEntity start, int maxSteps) {
-        LivingEntity curr = start;
-        int steps = 0;
-
-        // Loop as long as we have an entity and haven't exceeded the maximum steps.
-        while (curr != null && maxSteps > steps) {
-            if (curr instanceof Player player) {
-                // Check if the player is alive, not a spectator, and has a weapon to be considered the root.
-                return (player.isAlive() && !player.isSpectator() && CaveVillager.hasWeaponInAnyHand(player))
-                        ? player
-                        : null;
-            }
-            if (curr instanceof CaveVillager cv) {
-                // Check if the villager is alive, not removed, and is cursed.
-                if (!cv.isAlive() || cv.isRemoved() || !cv.isCursed()) {
-                    return null; // Invalid villager found in the chain.
-                }
-                // Move to the leader of the current villager.
-                curr = getLeader(cv);
-            } else {
-                // If the current entity is neither a Player nor a CaveVillager, the chain is broken.
+        for (int iter = 0; iter < maxDepth; iter++) {
+            if (visited.contains(current)) {
+                // No leader. It's looped.
                 return null;
             }
-            steps++;
+            visited.add(current);
+
+            var leader = nodeSelector.apply(current);
+            if (leader == null) {
+                // we've found leader!
+                return current;
+            }
+
+            // Go forward.
+            current = leader;
         }
-        return null; // Reached max steps without finding a root.
+
+        // Leader not found.
+        return null;
+    }
+
+    public static boolean isNodeInFollowers(MilitiaNode head, MilitiaNode target, int maxDepth) {
+        if (head == null || target == null) {
+            return false;
+        }
+
+        var visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        MilitiaNode current = head;
+
+        for (int iter = 0; iter < maxDepth; iter++) {
+            if (current == target) {
+                return true; // Узел найден в этой цепочке
+            }
+            if (current == null || visited.contains(current)) {
+                return false; // Дошли до конца или наткнулись на существующий цикл
+            }
+            visited.add(current);
+            current = getFollowerSafe(current);
+        }
+
+        return false;
+    }
+
+    public static MilitiaNode getLastFollower(MilitiaNode node, int depth) {
+        return getLastNodeItem(node, depth, (x) -> {
+            return getFollowerSafe(x);
+        });
+    }
+
+    public static MilitiaNode getLastLeader(MilitiaNode node, int depth) {
+        return getLastNodeItem(node, depth, (x) -> {
+            return getLeaderSafe(x);
+        });
     }
 
     /**
-     * Calculates the current rank of a villager within the chain.
-     * Rank 0 means immediately after the player, 1 means the second, and so on. 999 indicates the villager is not in the proper sequence.
-     *
-     * @param villager The CaveVillager whose rank is to be computed.
-     * @param maxSteps The maximum number of steps allowed to prevent infinite loops.
-     * @return The calculated rank (0 to N-1), or 999 if the path is invalid or too long.
+     * TODO: mark as raw low-level method inside comments.
+     * 
+     * @param a
+     * @param b
      */
-    public static int computeRank(CaveVillager villager, int maxSteps) {
-        LivingEntity curr = getLeader(villager);
-        int rank = 0;
-
-        // Loop while we have an entity and haven't exceeded the maximum steps.
-        while (curr != null && maxSteps > rank) {
-            if (curr instanceof Player player) {
-                // If the current entity is a Player, check if it's a valid root.
-                return (player.isAlive() && !player.isSpectator() && CaveVillager.hasWeaponInAnyHand(player))
-                        ? rank // Return the current rank achieved.
-                        : 999; // Player is invalid for this sequence.
-            }
-            if (curr instanceof CaveVillager cv) {
-                // Check validity of the current villager.
-                if (!cv.isAlive() || cv.isRemoved() || !cv.isCursed()) {
-                    return 999; // Invalid villager encountered.
-                }
-                // Move to the leader to continue tracing the chain.
-                curr = getLeader(cv);
-                rank++; // Increment rank as we move to the next level.
-            } else {
-                // If the current entity is neither a Player nor a CaveVillager, the sequence is broken.
-                return 999;
-            }
+    private static void setFollowerSafe(MilitiaNode a, MilitiaNode b) {
+        if (a == null) {
+            return;
         }
-        return 999; // Reached max steps without a valid result.
+
+        a.sf_attender_mode$setMilitiaFollower(b);
+    }
+
+    /**
+     * TODO: mark as raw low-level method inside comments.
+     * 
+     * @param a
+     */
+    private static void setLeaderSafe(MilitiaNode a, MilitiaNode b) {
+        if (a == null) {
+            return;
+        }
+
+        a.sf_attender_mode$setMilitiaLeader(b);
+    }
+
+    public static MilitiaNode getFollowerSafe(MilitiaNode a) {
+        if (a == null) {
+            return null;
+        }
+
+        return a.sf_attender_mode$getMilitiaFollower();
+    }
+
+    public static MilitiaNode getLeaderSafe(MilitiaNode b) {
+        if (b == null) {
+            return null;
+        }
+
+        return b.sf_attender_mode$getMilitiaLeader();
+    }
+
+    public static void link(MilitiaNode follower, MilitiaNode leader) {
+        if (follower == leader) {
+            eject(follower);
+            return;
+        }
+
+        makeFirstInChain(follower);
+        makeLastInChain(leader);
+
+        setLeaderSafe(follower, leader);
+        setFollowerSafe(leader, follower);
+    }
+
+    public static void insertChain(MilitiaNode leader_a, MilitiaNode leader_b, int depth) {
+        if (leader_a == null || leader_b == null) {
+            return;
+        }
+
+        // 1. Защита от вставки в самого себя и создания цикла
+        if (leader_a == leader_b || isNodeInFollowers(leader_a, leader_b, depth)) {
+            return;
+        }
+
+        // 2. Если leader_a уже стоит сразу за leader_b, ничего делать не нужно
+        if (getLeaderSafe(leader_a) == leader_b) {
+            return;
+        }
+
+        // 3. Аккуратно извлекаем leader_a из его текущей позиции (если он уже в цепи),
+        // склеивая его бывшего лидера и бывшего последователя
+        MilitiaNode oldLeader = getLeaderSafe(leader_a);
+        MilitiaNode oldFollower = getFollowerSafe(leader_a);
+        if (oldLeader != null || oldFollower != null) {
+            setFollowerSafe(oldLeader, oldFollower);
+            setLeaderSafe(oldFollower, oldLeader);
+            setLeaderSafe(leader_a, null);
+            setFollowerSafe(leader_a, null);
+        }
+
+        // 4. Вставляем leader_a между leader_b и его текущим последователем (afterB)
+        MilitiaNode afterB = getFollowerSafe(leader_b);
+
+        setLeaderSafe(leader_a, leader_b);
+        setFollowerSafe(leader_b, leader_a);
+
+        if (afterB != null) {
+            setLeaderSafe(afterB, leader_a);
+            setFollowerSafe(leader_a, afterB);
+        }
+    }
+
+    public static void makeFirstInChain(MilitiaNode follower) {
+        setFollowerSafe(getLeaderSafe(follower), null);
+        setLeaderSafe(follower, null);
+    }
+
+    public static void makeLastInChain(MilitiaNode follower) {
+        setLeaderSafe(getFollowerSafe(follower), null);
+        setFollowerSafe(follower, null);
+    }
+
+    public static void eject(MilitiaNode node) {
+        MilitiaNode leader = getLeaderSafe(node);
+        MilitiaNode follower = getFollowerSafe(node);
+
+        setLeaderSafe(follower, leader);
+        setFollowerSafe(leader, follower);
+
+        setFollowerSafe(node, null);
+        setLeaderSafe(node, null);
+    }
+
+    public static void ejectNoLink(MilitiaNode node) {
+        makeFirstInChain(node);
+        makeLastInChain(node);
     }
 }

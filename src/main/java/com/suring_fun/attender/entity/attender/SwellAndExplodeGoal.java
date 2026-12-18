@@ -67,6 +67,7 @@ public class SwellAndExplodeGoal extends Goal {
     public void stop() {
         this.target = null;
         this.swellTicks = 0;
+        this.mob.setSwellTicks(this.swellTicks);
     }
 
     /**

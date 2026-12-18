@@ -541,7 +541,7 @@ public class CaveVillager extends Villager implements RangedAttackMob {
     @Override
     protected void addAdditionalSaveData(ValueOutput output) {
         super.addAdditionalSaveData(output);
-        output.putBoolean("cursed", this.isCursed());
+        output.putBoolean("isCursed", this.isCursed());
         output.putLong("lastRestockTime", lastRestockTime);
     }
 
@@ -553,7 +553,7 @@ public class CaveVillager extends Villager implements RangedAttackMob {
     @Override
     protected void readAdditionalSaveData(ValueInput input) {
         super.readAdditionalSaveData(input);
-        this.setCursed(input.getBooleanOr("cursed", false));
+        this.setCursed(input.getBooleanOr("isCursed", false));
         lastRestockTime = input.getLongOr("lastRestockTime", 0);
     }
 

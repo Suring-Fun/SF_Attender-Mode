@@ -20,11 +20,12 @@ import net.minecraft.world.phys.Vec3;
 import java.util.EnumSet;
 
 /**
- * A Goal that allows a CaveVillager to interact with a randomly selected block
+ * A goal that allows a CaveVillager to interact with a randomly selected block
  * within a certain range, based on line of sight and block type.
  */
 public class InteractWithRandomBlockGoal extends Goal {
 
+    // ==================== FIELDS ====================
     private final CaveVillager villager;
     private BlockPos targetPos = null;
     private Block lastBlockType = null;
@@ -32,6 +33,8 @@ public class InteractWithRandomBlockGoal extends Goal {
     private int moveTicks = 0;
     private int holdTicks = 0;
     private boolean hasInteracted = false;
+
+    // ==================== METHODS ====================
 
     /**
      * Constructs a new InteractWithRandomBlockGoal.
@@ -260,7 +263,7 @@ public class InteractWithRandomBlockGoal extends Goal {
     private boolean hasLineOfSight(Level level, BlockPos target) {
         Vec3 start = this.villager.getEyePosition();
         Vec3 end = Vec3.atCenterOf(target);
-        // Perform a clip check to see if anything obstructs the view.
+        // Perform a clip check to see if anything obstructS the view.
         BlockHitResult hit = level.clip(new ClipContext(
                 start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this.villager));
         // Return true if the hit is a miss (no obstruction) or if the hit position is exactly the target position.

@@ -38,6 +38,8 @@ import com.suring_fun.attender.worldgen.WoodenSpiralTowerFeature;
  * and setting up custom game logic via server entity events and loot table modifications.
  */
 public class SF_AttenderMode implements ModInitializer {
+    // ==================== FIELDS ====================
+    /** The unique identifier for the mod. */
     public static final String MOD_ID = "sf_attender_mode";
 
     /**
@@ -53,6 +55,8 @@ public class SF_AttenderMode implements ModInitializer {
      * That way, it's clear which mod wrote info, warnings, and errors.
      */
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+    // ==================== METHODS ====================
 
     /**
      * Initializes the mod by registering all necessary components.

@@ -10,8 +10,9 @@ import net.minecraft.world.level.Level;
 import java.util.function.BiPredicate;
 
 /**
- * A Goal that attempts to consume a block if it is a designated food item
+ * A goal that attempts to consume a block if it is a designated food item
  * within a certain radius of the AttenderMob.
+ * This goal is used to trigger growth or reproduction when the Attender consumes its diet.
  */
 public class ConsumeBlockToMultiplyOrGrowGoal extends Goal {
     private final AttenderMob mob;
@@ -19,9 +20,9 @@ public class ConsumeBlockToMultiplyOrGrowGoal extends Goal {
     private int scanCooldown = 0;
 
     /**
-     * Constructs a new ConsumeBlockToMultiplyGoal.
+     * Constructs a new ConsumeBlockToMultiplyOrGrowGoal.
      *
-     * @param mob           The AttenderMob this goal is associated with.
+     * @param mob The AttenderMob this goal is associated with.
      * @param foodPredicate A predicate to test if a given Level and BlockPos
      *                      constitutes food.
      */

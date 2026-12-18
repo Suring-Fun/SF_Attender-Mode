@@ -6,8 +6,11 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
 /**
- * This interface provides mixin accessors for the Mob class to inject custom logic
+ * Provides mixin accessors for the Mob class to inject custom logic
  * related to goal selection mechanisms.
+ * <p>
+ * This interface allows other mods to access private fields within the Mob class,
+ * specifically those related to AI goal selection.
  */
 @Mixin(Mob.class)
 public interface MobAccessor {

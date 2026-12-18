@@ -27,15 +27,15 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Renderer for AttenderMob entities.
- * This class handles the rendering logic for AttenderMob entities, managing
- * their
- * rendering states and submitting geometry to the rendering pipeline.
+ * Renderer responsible for drawing {@link AttenderMob} entities in the client.
+ * This class manages the entity's visual representation, including body geometry
+ * and saddle rendering, and handles state extraction for rendering.
  *
- * @param <T> The type of AttenderMob this renderer is designed for.
+ * @param <T> The specific type of AttenderMob being rendered.
  */
 public class AttenderRenderer<T extends AttenderMob> extends EntityRenderer<T, AttenderRenderer.AttenderRenderState> {
 
+    // Texture identifier for the saddle equipment.
     private static final Identifier SADDLE_TEXTURE = Identifier.fromNamespaceAndPath(
             "sf_attender_mode", "textures/entity/equipment/drone_saddle/saddle.png");
 
@@ -44,11 +44,11 @@ public class AttenderRenderer<T extends AttenderMob> extends EntityRenderer<T, A
     private final ModelPart saddlePart;
 
     /**
-     * Constructs an AttenderRenderer.
+     * Constructs an AttenderRenderer, initializing the block model resolver and
+     * defining the saddle part geometry.
      *
-     * @param context        The context providing necessary rendering information.
-     * @param bodyBlockState The block state used for rendering the main body of the
-     *                       entity.
+     * @param context The context providing necessary rendering resources.
+     * @param bodyBlockState The block state defining the main body of the AttenderMob.
      */
     public AttenderRenderer(EntityRendererProvider.Context context, BlockState bodyBlockState) {
         super(context);
@@ -56,6 +56,7 @@ public class AttenderRenderer<T extends AttenderMob> extends EntityRenderer<T, A
         this.blockModelResolver = context.getBlockModelResolver();
         this.bodyBlockState = bodyBlockState;
 
+        // Initialize the mesh structure for the saddle part.
         MeshDefinition mesh = new MeshDefinition();
         PartDefinition root = mesh.getRoot();
         root.addOrReplaceChild("saddle",
@@ -64,13 +65,14 @@ public class AttenderRenderer<T extends AttenderMob> extends EntityRenderer<T, A
                         .addBox(0.0f, 0.0f, 0.0f, 16.0f, 16.0f, 16.0f, new CubeDeformation(0.25f)),
                 PartPose.ZERO);
 
+        // Bake the saddle part into a usable ModelPart for rendering.
         saddlePart = LayerDefinition.create(mesh, 64, 128).bakeRoot();
     }
 
     /**
-     * Creates the render state for this renderer.
+     * Creates and returns the specific render state object for this renderer.
      *
-     * @return The render state object.
+     * @return A new instance of AttenderRenderState.
      */
     @Override
     public AttenderRenderState createRenderState() {
@@ -78,20 +80,19 @@ public class AttenderRenderer<T extends AttenderMob> extends EntityRenderer<T, A
     }
 
     /**
-     * Extracts the render state from the entity and updates the render state
-     * object.
-     * This method populates the AttenderRenderState with necessary data for
-     * rendering.
+     * Extracts necessary data from the entity to populate the render state.
+     * This includes light coordinates, rotation, and status flags.
      *
-     * @param entity       The entity to render.
-     * @param state        The render state object to populate.
-     * @param partialTicks The partial tick count for interpolation.
+     * @param entity The AttenderMob entity to render.
+     * @param state The render state object to populate.
+     * @param partialTicks The interpolation factor between ticks.
      */
     @Override
     public void extractRenderState(T entity, AttenderRenderState state, float partialTicks) {
         super.extractRenderState(entity, state, partialTicks);
 
-        // Override light colors: extract -> change -> pack back.
+        // Adjust light coordinates based on the entity's air supply.
+        // If the entity is suffocating, the light level is reduced.
         int block = LightCoordsUtil.block(state.lightCoords);
         int sky = LightCoordsUtil.sky(state.lightCoords);
 
@@ -103,7 +104,7 @@ public class AttenderRenderer<T extends AttenderMob> extends EntityRenderer<T, A
 
         state.lightCoords = LightCoordsUtil.pack(block, sky);
 
-        // Sync our mob render state.
+        // Sync core mob render state properties.
         state.isBaby = entity.isBaby();
         state.swellTicks = entity.getSwellTicks();
         state.isDyingBrick = entity.isDyingBrick();
@@ -114,34 +115,34 @@ public class AttenderRenderer<T extends AttenderMob> extends EntityRenderer<T, A
         state.ageInTicks = entity.tickCount;
         state.isHurt = entity.hurtTime > 0;
 
-        // Update the block model resolver for the main body model.
+        // Update the block model resolver with the current body block state.
         this.blockModelResolver.update(
                 state.tntModel,
                 this.bodyBlockState,
                 TntRenderer.BLOCK_DISPLAY_CONTEXT);
 
         var rand = entity.getRandom();
-        // Generate random offsets for spawning babies.
+        // Generate random offsets used for baby spawning visual effects.
         state.randx = rand.nextFloat() * 2 - 1;
         state.randy = rand.nextFloat() * 2 - 1;
         state.randz = rand.nextFloat() * 2 - 1;
     }
 
     /**
-     * Submits the rendering information to the rendering pipeline.
-     * This method handles the transformation, scaling, and submission of the
-     * entity's model.
+     * Submits the entity's geometry to the rendering pipeline.
+     * This method handles transformations, scaling, and texture overlays.
      *
-     * @param state       The render state containing entity data.
-     * @param poseStack   The current transformation stack to apply rendering
-     *                    operations.
-     * @param collector   The node collector to submit geometry to.
+     * @param state The render state containing entity data.
+     * @param poseStack The current transformation stack for rendering.
+     * @param collector The node collector to submit geometry to.
      * @param cameraState The camera render state.
      */
     @Override
     public void submit(AttenderRenderState state, PoseStack poseStack, SubmitNodeCollector collector,
             CameraRenderState cameraState) {
         poseStack.pushPose();
+        
+        // Adjust scale and shadow radius based on whether the entity is a baby.
         if (state.isBaby) {
             poseStack.scale(0.5f, 0.5f, 0.5f);
             this.shadowRadius = 0.25f;
@@ -149,28 +150,28 @@ public class AttenderRenderer<T extends AttenderMob> extends EntityRenderer<T, A
             this.shadowRadius = 0.5f;
         }
 
-        // Apply rotation based on entity's orientation.
+        // Apply rotation based on the entity's current orientation.
         poseStack.translate(0.0, 0.5, 0.0);
         poseStack.rotate(Axis.YP.rotationDegrees(-state.yRot));
         poseStack.rotate(Axis.XP.rotationDegrees(state.xRot));
         poseStack.translate(-0.5, -0.5, -0.5);
 
-        // Determine if a normal flash or a fast baby flash should occur.
+        // Determine flash states: normal swell flash or baby spawning flash.
         boolean normalFlash = state.swellTicks > 0 && ((state.swellTicks / 3) % 2 == 0);
         boolean fastBabyFlash = state.isSpawningBabies && (((int) state.ageInTicks) % 2 == 0);
         boolean flashWhite = normalFlash || fastBabyFlash;
 
         if (state.isSpawningBabies) {
-            // Apply random offset if spawning babies.
+            // Apply a small random offset when spawning babies for visual effect.
             poseStack.translate(state.randx * 0.1f, state.randy * 0.1f, state.randz * 0.1f);
         }
 
-        // Determine the overlay texture based on flash status and hurt status.
+        // Calculate the overlay texture: white for flashes, and based on hurt status.
         int overlay = OverlayTexture.pack(
                 OverlayTexture.u(flashWhite ? 1.0f : 0.0f),
                 OverlayTexture.v(state.isHurt));
 
-        // Submit the main entity model.
+        // Submit the main entity model (TNT representation).
         state.tntModel.submit(
                 poseStack,
                 collector,
@@ -178,13 +179,15 @@ public class AttenderRenderer<T extends AttenderMob> extends EntityRenderer<T, A
                 overlay,
                 state.outlineColor);
 
-        // Handle rendering for the saddle if the entity is saddled.
+        // If the entity is saddled, render the saddle model on top.
         if (state.isSaddled) {
 
             poseStack.pushPose();
+            // Position and scale the saddle relative to the entity's center.
             poseStack.translate(0.0f, 1.0f, 0.0);
             poseStack.scale(1.0f, -1.0f, 1.0f);
 
+            // Submit the saddle model using a cutout render type.
             collector.submitModelPart(
                     this.saddlePart,
                     poseStack,
@@ -198,27 +201,33 @@ public class AttenderRenderer<T extends AttenderMob> extends EntityRenderer<T, A
         }
 
         poseStack.popPose();
+        // Submit the base entity rendering logic.
         super.submit(state, poseStack, collector, cameraState);
     }
 
     /**
-     * Inner class holding the render state specific to AttenderMob entities.
+     * Inner class representing the specific render state data required for AttenderMob rendering.
      */
     public static class AttenderRenderState extends EntityRenderState {
+        // Model state for the main body.
         public final BlockModelRenderState tntModel = new BlockModelRenderState();
 
+        // Status flags.
         public boolean isSaddled;
         public boolean isBaby;
         public int swellTicks;
         public boolean isDyingBrick;
         public boolean isHurt;
 
+        // Rotation values.
         public float xRot;
         public float yRot;
 
+        // Spawning and age data.
         public boolean isSpawningBabies;
         public int ageInTicks;
 
+        // Random offsets for spawning effects.
         public float randx, randy, randz;
     }
 }

@@ -14,33 +14,34 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 
 /**
- * Defines the registration and setup for the Attender Spawner block, item, and block entity.
+ * Manages the registration of the Attender Spawner block, its corresponding item, and its Block Entity Type.
+ * This class centralizes the definition and setup for the explosive spawner mechanism.
  */
 public class ModBlocks {
-    /** The unique identifier for the Attender Spawner block and related items. */
+    /** The unique identifier used for the Attender Spawner block and related items within the mod's namespace. */
     public static final Identifier SPAWNER_ID = Identifier.fromNamespaceAndPath("sf_attender_mode", "attender_spawner");
-    /** The ResourceKey for the Attender Spawner Block. */
+    /** The ResourceKey used to register the Attender Spawner Block in the game registries. */
     public static final ResourceKey<Block> SPAWNER_BLOCK_KEY = ResourceKey.create(Registries.BLOCK, SPAWNER_ID);
-    /** The ResourceKey for the Attender Spawner Item. */
+    /** The ResourceKey used to register the Attender Spawner Item in the game registries. */
     public static final ResourceKey<Item> SPAWNER_ITEM_KEY = ResourceKey.create(Registries.ITEM, SPAWNER_ID);
 
     /**
-     * Registers the Attender Spawner Block.
-     * This block is configured with properties suitable for a durable, high-impact block.
+     * The Attender Spawner Block instance. It is configured with high durability and a metallic sound.
+     * This block acts as a gravity-affected explosive spawner.
      */
     public static final Block ATTENDER_SPAWNER = Registry.register(
         BuiltInRegistries.BLOCK,
         SPAWNER_BLOCK_KEY,
         new AttenderSpawnerBlock(BlockBehaviour.Properties.of()
             .setId(SPAWNER_BLOCK_KEY)
-            .strength(50.0f, 1200.0f) // Blast-proof like Obsidian!
+            .strength(50.0f, 1200.0f) // High strength to simulate blast resistance, similar to Obsidian.
             .sound(SoundType.METAL)
             .noOcclusion()
             .requiresCorrectToolForDrops())
     );
 
     /**
-     * Registers the Item associated with the Attender Spawner Block.
+     * The Item instance associated with the Attender Spawner Block, allowing it to be placed in the world.
      */
     public static final Item ATTENDER_SPAWNER_ITEM = Registry.register(
         BuiltInRegistries.ITEM,
@@ -49,7 +50,7 @@ public class ModBlocks {
     );
 
     /**
-     * Registers the Block Entity Type for the Attender Spawner block.
+     * The Block Entity Type used to manage the state and logic of the Attender Spawner block.
      */
     public static final BlockEntityType<AttenderSpawnerBlockEntity> ATTENDER_SPAWNER_BE = Registry.register(
         BuiltInRegistries.BLOCK_ENTITY_TYPE,
@@ -58,10 +59,10 @@ public class ModBlocks {
     );
 
     /**
-     * Initializes the registration process.
-     * Static initialization triggers the registration of the defined blocks, items, and block entities.
+     * Executes the registration process for all defined blocks, items, and block entities.
+     * This method is typically called during the mod's initialization phase.
      */
     public static void register() {
-        // Static initialization triggers registration
+        // Registration is handled via static initialization of the constants above.
     }
 }

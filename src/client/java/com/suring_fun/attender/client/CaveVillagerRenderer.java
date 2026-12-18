@@ -5,16 +5,16 @@ import net.minecraft.client.renderer.entity.VillagerRenderer;
 import net.minecraft.client.renderer.entity.layers.CrossedArmsItemLayer;
 
 /**
- * A custom renderer for Villagers that adds a specific item layer.
- * This class extends the base VillagerRenderer and customizes the rendering by adding
- * a layer for the item held in the main hand over the standard crossed arms rendering.
+ * A custom renderer for Cave Villagers that enhances the standard Villager rendering
+ * by adding a specific item layer. This allows the renderer to display items held
+ * in the main hand on top of the base crossed arms animation.
  */
 public class CaveVillagerRenderer extends VillagerRenderer {
 
     /**
      * Constructs a new CaveVillagerRenderer.
      *
-     * @param context The context providing necessary information for entity rendering.
+     * @param context The rendering context providing necessary information for entity rendering.
      */
     public CaveVillagerRenderer(EntityRendererProvider.Context context) {
         super(context);

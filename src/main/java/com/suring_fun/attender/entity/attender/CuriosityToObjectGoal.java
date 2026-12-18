@@ -13,7 +13,7 @@ import java.util.EnumSet;
 import java.util.function.BiPredicate;
 
 /**
- * A Goal that dictates the behavior of an AttenderMob to approach and inspect an object.
+ * A goal that dictates the behavior of an AttenderMob to approach and inspect an object.
  * This goal searches for objects matching a specific predicate within a given range
  * and attempts to move towards the first valid target found.
  */
@@ -102,7 +102,8 @@ public class CuriosityToObjectGoal extends Goal {
         return interruptable;
     }
 
-    /** Checks if this goal shall be updated each tick.
+    /**
+     * Checks if this goal shall be updated each tick.
      * 
      * @return true if goal requires to be updated every tick.
      */
@@ -113,7 +114,7 @@ public class CuriosityToObjectGoal extends Goal {
 
     /**
      * Checks if the goal can currently be used.
-     * This checks for mob status, cooldowns, and attempts to find a target object.
+     * This checks for mob status, cooldown timers, and attempts to find a target object.
      *
      * @return true if the goal can be used, false otherwise.
      */

@@ -21,6 +21,10 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * allowing them to navigate complex terrain features like climbable surfaces and doors.
  */
 public class CaveVillagerNavigation extends PathNavigation {
+    // ==================== FIELDS ====================
+
+    // ==================== METHODS ====================
+
     /**
      * Constructs a new CaveVillagerNavigation instance.
      *
@@ -341,6 +345,7 @@ public class CaveVillagerNavigation extends PathNavigation {
             boolean canClimbHere = state.is(BlockTags.CLIMBABLE)
                     || state.getBlock() instanceof TrapDoorBlock;
 
+            // Check for upward movement possibility
             if ((canClimbHere || aboveState.is(BlockTags.CLIMBABLE)) && outputArray.length > count) {
                 if (isHeadroomClear(node.x, node.y + 1, node.z)) {
                     Node upNode = this.getNode(node.x, node.y + 1, node.z);
@@ -351,6 +356,7 @@ public class CaveVillagerNavigation extends PathNavigation {
                     }
                 }
             }
+            // Check for downward movement possibility
             if ((canClimbHere || belowState.is(BlockTags.CLIMBABLE) || belowState.getBlock() instanceof TrapDoorBlock)
                     && outputArray.length > count) {
                 if (isHeadroomClear(node.x, node.y - 1, node.z)) {
@@ -363,6 +369,7 @@ public class CaveVillagerNavigation extends PathNavigation {
                 }
             }
 
+            // Check for diagonal jumps (2 blocks away)
             int[][] cardinals = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
             for (int[] dir : cardinals) {
                 if (count >= outputArray.length) {

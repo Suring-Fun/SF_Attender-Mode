@@ -45,6 +45,7 @@ import net.minecraft.world.level.storage.loot.LootTable;
  */
 public class UndergroundHouseFeature implements Feature {
 
+    // ==================== FIELDS ====================
     /** The singleton instance of the UndergroundHouseFeature. */
     public static final UndergroundHouseFeature INSTANCE = new UndergroundHouseFeature();
     /** The MapCodec for serializing and deserializing this feature. */
@@ -88,6 +89,8 @@ public class UndergroundHouseFeature implements Feature {
     };
 
     private static final MarkovNameGenerator names = new MarkovNameGenerator("/data/sf_attender_mode/names/euro_names.json");
+
+    // ==================== METHODS ====================
 
     /**
      * Provides the MapCodec for this feature.

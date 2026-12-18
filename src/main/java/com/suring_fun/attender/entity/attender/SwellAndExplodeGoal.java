@@ -8,7 +8,7 @@ import net.minecraft.world.level.Level;
 import java.util.EnumSet;
 
 /**
- * A Goal that manages a swelling and subsequent explosion effect initiated by an AttenderMob.
+ * A goal that manages the swelling and subsequent explosion effect initiated by an AttenderMob.
  * This goal controls the timing and conditions for a mob to swell up and explode upon reaching a certain state.
  */
 public class SwellAndExplodeGoal extends Goal {

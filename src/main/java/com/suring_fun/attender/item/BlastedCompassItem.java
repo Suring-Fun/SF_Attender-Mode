@@ -27,6 +27,8 @@ import java.util.Optional;
  * (Blasted Wastes) in the vicinity.
  */
 public class BlastedCompassItem extends Item {
+    // ==================== FIELDS ====================
+
     /**
      * Constructs a new BlastedCompassItem with the specified properties.
      *
@@ -35,6 +37,8 @@ public class BlastedCompassItem extends Item {
     public BlastedCompassItem(Properties properties) {
         super(properties);
     }
+
+    // ==================== METHODS ====================
 
     /**
      * Handles the interaction when the item is used (right-clicked).
@@ -56,6 +60,7 @@ public class BlastedCompassItem extends Item {
             serverPlayer.sendOverlayMessage(Component.literal("Searching for Blasted Wastes..."));
 
             // Attempt to find the closest biome that holds the 'BLASTED_WASTES_KEY'
+            // Search radius is 6400 blocks, with a search area of 64x64x64 around the player.
             Pair<BlockPos, Holder<Biome>> found = serverLevel.findClosestBiome3d(
                     holder -> holder.is(ModEntities.BLASTED_WASTES_KEY),
                     player.blockPosition(),

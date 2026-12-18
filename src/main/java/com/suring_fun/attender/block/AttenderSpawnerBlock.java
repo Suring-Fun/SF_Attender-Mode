@@ -20,9 +20,14 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A block entity that spawns entities (attenders) upon interaction or proximity.
+ * A block entity that spawns Attender mobs upon interaction, proximity, or environmental triggers.
+ * This block acts as a gravity-affected, explosive spawner.
  */
 public class AttenderSpawnerBlock extends BaseEntityBlock {
+
+    // ==================== FIELDS ====================
+
+    // ==================== METHODS ====================
 
     /**
      * Constructs a new AttenderSpawnerBlock with the specified properties.
@@ -64,6 +69,7 @@ public class AttenderSpawnerBlock extends BaseEntityBlock {
 
     /**
      * Handles the logic when the block is placed.
+     * Schedules a tick to initiate spawning logic shortly after placement.
      *
      * @param state The state of the block after placement.
      * @param level The level context.
@@ -79,6 +85,7 @@ public class AttenderSpawnerBlock extends BaseEntityBlock {
 
     /**
      * Updates the shape of the block, which can be used for shape-based interactions.
+     * Schedules a tick to handle spawning logic during shape updates.
      *
      * @param state The current state of the block.
      * @param levelReader The level reader.
@@ -107,7 +114,7 @@ public class AttenderSpawnerBlock extends BaseEntityBlock {
 
     /**
      * Handles the event when a projectile hits this block.
-     * This method is designed for instant explosion upon impact.
+     * Triggers an immediate explosion upon impact if executed on the server.
      *
      * @param level The level context.
      * @param state The state of the block.
@@ -125,6 +132,7 @@ public class AttenderSpawnerBlock extends BaseEntityBlock {
 
     /**
      * Executes logic every game tick for this block.
+     * Checks for lava contact or falling block conditions to trigger spawning/explosion.
      *
      * @param state The current state of the block.
      * @param level The server level context.

@@ -5,36 +5,40 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Interface defining the contract for a node within a militia structure,
  * specifically for Cave Villagers.
+ * <p>
+ * This interface manages the hierarchical relationships between militia members,
+ * allowing nodes to identify their leader and designated followers within the
+ * underground militia system.
  */
 public interface MilitiaNode {
 
     /**
-     * Gets the leader of the militia this node belongs to.
+     * Retrieves the leader of the militia to which this node belongs.
      *
-     * @return The leader of the militia, or null if no leader is set.
+     * @return The leader of the militia, or null if no leader has been assigned to this node.
      */
     @Nullable
     MilitiaNode sf_attender_mode$getMilitiaLeader();
 
     /**
-     * Sets the leader of the militia for this node.
+     * Assign the leader of the militia for this node.
      *
-     * @param leader The LivingEntity to be set as the militia leader. Can be null.
+     * @param leader The MilitiaNode to be set as the leader. Can be null if the node is leaderless.
      */
     void sf_attender_mode$setMilitiaLeader(@Nullable MilitiaNode leader);
 
     /**
-     * Gets the follower of the militia this node belongs to.
+     * Retrieves the designated follower of the militia for this node.
      *
-     * @return The follower, or null if no follower is set.
+     * @return The follower node, or null if no follower has been assigned to this node.
      */
     @Nullable
     MilitiaNode sf_attender_mode$getMilitiaFollower();
 
     /**
-     * Sets the follower of the militia for this node.
+     * Assign the follower node for this node.
      *
-     * @param follower The node to be set as the militia follower. Can be null.
+     * @param follower The MilitiaNode to be set as the follower. Can be null if the node has no designated follower.
      */
     void sf_attender_mode$setMilitiaFollower(@Nullable MilitiaNode follower);
 }

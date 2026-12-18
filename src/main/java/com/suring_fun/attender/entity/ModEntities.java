@@ -25,14 +25,50 @@ import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
  * Manages the registration and configuration of custom Attender mobs and related entities
- * for the mod.
+ * for the mod, including entity types, attributes, and biome spawning rules.
  */
 public class ModEntities {
+    // ==================== FIELDS ====================
     /** The identifier for the standard Attender mob entity type. */
     public static final Identifier ATTENDER_ID = Identifier.fromNamespaceAndPath("sf_attender_mode", "attender");
     /** The ResourceKey for the Attender entity type. */
     public static final ResourceKey<EntityType<?>> ATTENDER_KEY = ResourceKey.create(Registries.ENTITY_TYPE,
             ATTENDER_ID);
+
+    /** The identifier for the Nether Attender mob entity type. */
+    public static final Identifier NETHER_ATTENDER_ID = Identifier.fromNamespaceAndPath("sf_attender_mode",
+            "nether_attender");
+    /** The ResourceKey for the Nether Attender entity type. */
+    public static final ResourceKey<EntityType<?>> NETHER_ATTENDER_KEY = ResourceKey.create(Registries.ENTITY_TYPE,
+            NETHER_ATTENDER_ID);
+
+    /** The identifier for the End Attender mob entity type. */
+    public static final Identifier END_ATTENDER_ID = Identifier.fromNamespaceAndPath("sf_attender_mode",
+            "end_attender");
+    /** The ResourceKey for the End Attender entity type. */
+    public static final ResourceKey<EntityType<?>> END_ATTENDER_KEY = ResourceKey.create(Registries.ENTITY_TYPE,
+            END_ATTENDER_ID);
+
+    /** The identifier for the Water Attender mob entity type. */
+    public static final Identifier WATER_ATTENDER_ID = Identifier.fromNamespaceAndPath("sf_attender_mode",
+            "water_attender");
+    /** The ResourceKey for the Water Attender entity type. */
+    public static final ResourceKey<EntityType<?>> WATER_ATTENDER_KEY = ResourceKey.create(Registries.ENTITY_TYPE,
+            WATER_ATTENDER_ID);
+
+    /** The identifier for the Cave Villager entity type. */
+    public static final Identifier CAVE_VILLAGER_ID = Identifier.fromNamespaceAndPath("sf_attender_mode",
+            "cave_villager");
+    /** The ResourceKey for the CaveVillager entity type. */
+    public static final ResourceKey<EntityType<?>> CAVE_VILLAGER_KEY = ResourceKey.create(Registries.ENTITY_TYPE,
+            CAVE_VILLAGER_ID);
+
+    /** The ResourceKey for the Biome identified as "blasted_wastes". */
+    public static final ResourceKey<Biome> BLASTED_WASTES_KEY = ResourceKey.create(
+            Registries.BIOME,
+            Identifier.fromNamespaceAndPath("sf_attender_mode", "blasted_wastes"));
+
+    // ==================== METHODS ====================
 
     /**
      * Registers the AttenderMob entity type.
@@ -44,13 +80,6 @@ public class ModEntities {
             EntityType.Builder.of(AttenderMob::new, MobCategory.MONSTER)
                     .sized(0.7f, 0.7f)
                     .build(ATTENDER_KEY));
-
-    /** The identifier for the Nether Attender mob entity type. */
-    public static final Identifier NETHER_ATTENDER_ID = Identifier.fromNamespaceAndPath("sf_attender_mode",
-            "nether_attender");
-    /** The ResourceKey for the Nether Attender entity type. */
-    public static final ResourceKey<EntityType<?>> NETHER_ATTENDER_KEY = ResourceKey.create(Registries.ENTITY_TYPE,
-            NETHER_ATTENDER_ID);
 
     /**
      * Registers the NetherAttenderMob entity type.
@@ -64,13 +93,6 @@ public class ModEntities {
                     .fireImmune()
                     .build(NETHER_ATTENDER_KEY));
 
-    /** The identifier for the End Attender mob entity type. */
-    public static final Identifier END_ATTENDER_ID = Identifier.fromNamespaceAndPath("sf_attender_mode",
-            "end_attender");
-    /** The ResourceKey for the End Attender entity type. */
-    public static final ResourceKey<EntityType<?>> END_ATTENDER_KEY = ResourceKey.create(Registries.ENTITY_TYPE,
-            END_ATTENDER_ID);
-
     /**
      * Registers the EndAttenderMob entity type.
      * @return The registered EntityType for EndAttenderMob.
@@ -81,13 +103,6 @@ public class ModEntities {
             EntityType.Builder.of(EndAttenderMob::new, MobCategory.MONSTER)
                     .sized(0.7f, 0.7f)
                     .build(END_ATTENDER_KEY));
-
-    /** The identifier for the Water Attender mob entity type. */
-    public static final Identifier WATER_ATTENDER_ID = Identifier.fromNamespaceAndPath("sf_attender_mode",
-            "water_attender");
-    /** The ResourceKey for the Water Attender entity type. */
-    public static final ResourceKey<EntityType<?>> WATER_ATTENDER_KEY = ResourceKey.create(Registries.ENTITY_TYPE,
-            WATER_ATTENDER_ID);
 
     /**
      * Registers the WaterAttenderMob entity type.
@@ -100,13 +115,6 @@ public class ModEntities {
                     .sized(0.7f, 0.7f)
                     .build(WATER_ATTENDER_KEY));
 
-    /** The identifier for the Cave Villager entity type. */
-    public static final Identifier CAVE_VILLAGER_ID = Identifier.fromNamespaceAndPath("sf_attender_mode",
-            "cave_villager");
-    /** The ResourceKey for the CaveVillager entity type. */
-    public static final ResourceKey<EntityType<?>> CAVE_VILLAGER_KEY = ResourceKey.create(Registries.ENTITY_TYPE,
-            CAVE_VILLAGER_ID);
-
     /**
      * Registers the CaveVillager entity type.
      * @return The registered EntityType for CaveVillager.
@@ -118,11 +126,6 @@ public class ModEntities {
                     .sized(0.6f, 1.95f)
                     .clientTrackingRange(10)
                     .build(CAVE_VILLAGER_KEY));
-
-    /** The ResourceKey for the Biome identified as "blasted_wastes". */
-    public static final ResourceKey<Biome> BLASTED_WASTES_KEY = ResourceKey.create(
-            Registries.BIOME,
-            Identifier.fromNamespaceAndPath("sf_attender_mode", "blasted_wastes"));
 
     /**
      * Registers attributes and spawn placement rules for a given Attender entity type.

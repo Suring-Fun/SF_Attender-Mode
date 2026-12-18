@@ -27,20 +27,18 @@ import net.minecraft.world.phys.Vec3;
 import java.util.function.BiPredicate;
 
 /**
- * A mob entity that is designed to swim or interact with water-based
- * structures.
+ * Represents a Water Attender Mob, designed to navigate and interact with aquatic environments.
+ * This mob behaves like a flying entity but is specialized for underwater movement and interaction with sea-themed blocks.
  */
 public class WaterAttenderMob extends AttenderMob {
 
     /**
-     * Predicate to check if a given BlockPos is occupied by a sea object relevant
-     * to water attenders.
-     * This includes sea lanterns, wet sponges, prisms, and prismine bricks.
+     * Predicate used to identify sea-related blocks that Water Attenders are interested in consuming or interacting with.
+     * This includes Sea Lantern, Wet Sponge, Prismarine, and Prismarine Bricks.
      *
      * @param level The level context.
      * @param pos   The block position to check.
-     * @return true if the block state matches any of the specified sea block types,
-     *         false otherwise.
+     * @return true if the block state matches any of the specified sea block types, false otherwise.
      */
     public static final BiPredicate<Level, BlockPos> SEA_OBJECT_PREDICATE = (level, pos) -> {
         BlockState state = level.getBlockState(pos);
@@ -51,8 +49,8 @@ public class WaterAttenderMob extends AttenderMob {
     };
 
     /**
-     * Adds curiosity goals to the mob's goal selector.
-     * This sets up goals to interact with sea objects and consume blocks.
+     * Overrides the curiosity goal setup to include specific goals for interacting with sea objects
+     * and consuming blocks to trigger growth or multiplication.
      */
     @Override
     protected void addCuriosityGoals() {
@@ -71,7 +69,9 @@ public class WaterAttenderMob extends AttenderMob {
      */
     public WaterAttenderMob(EntityType<? extends AttenderMob> type, Level level) {
         super(type, level);
+        // Set movement control to FlyingMoveControl, allowing for aerial movement simulation.
         this.moveControl = new FlyingMoveControl<WaterAttenderMob>(this, 20, false);
+        // Set pathfinding penalty for water to zero, allowing smooth movement through water.
         this.setPathfindingMalus(PathType.WATER, 0.0f);
     }
 
@@ -84,26 +84,27 @@ public class WaterAttenderMob extends AttenderMob {
      */
     @Override
     protected float getRiddenSpeedMultiplier() {
-        // Fast underwater submarine mount, sluggish out of water
+        // When submerged, the mob moves faster relative to its base speed.
         if (this.isInWater()) {
+            // Baby Water Attenders move slower while submerged than adults.
             return this.isBaby() ? 0.14f : 0.16f;
         }
+        // Slower movement when out of water.
         return 0.12f;
     }
 
     /**
      * Handles the explosion effect when the mob detonates.
-     * This implements a depth-charge explosion that damages entities and launches
-     * water geysers
-     * without destroying the ocean floor blocks.
+     * This implements a depth-charge explosion that damages entities and creates water geysers
+     * without destroying the underlying terrain blocks.
      *
      * @param level  The server level context.
      * @param radius The radius of the explosion.
      */
     @Override
     protected void detonate(ServerLevel level, float radius) {
-        // Depth-charge explosion: damages entities & launches water geysers without
-        // destroying ocean floor blocks
+        // Execute a depth-charge explosion: damages entities and simulates water geysers
+        // without breaking terrain blocks.
         level.explode(
                 this,
                 getExplosionDamageSource(level),
@@ -114,6 +115,7 @@ public class WaterAttenderMob extends AttenderMob {
                 radius,
                 false,
                 Level.ExplosionInteraction.NONE);
+        // Emit bubbles upwards to simulate the depth charge effect.
         level.sendParticles(ParticleTypes.BUBBLE_COLUMN_UP, this.getX(), this.getY(), this.getZ(), 35, 1.5, 1.5, 1.5,
                 0.2);
     }
@@ -121,7 +123,7 @@ public class WaterAttenderMob extends AttenderMob {
     /**
      * Awards loot when the mob is killed.
      * This logic handles awarding experience orbs and spawning item entities
-     * (shards, crystals, or a nautilus shell).
+     * (Prismarine Shards, Crystals, or a Nautilus Shell).
      *
      * @param level   The server level context.
      * @param wasBaby Indicates whether the mob was a baby entity.
@@ -129,17 +131,21 @@ public class WaterAttenderMob extends AttenderMob {
     @Override
     protected void awardKillLoot(ServerLevel level, boolean wasBaby) {
         if (this.lastHurtByPlayerMemoryTime > 0) {
+            // Award experience based on whether the mob was a baby.
             ExperienceOrb.award(level, this.position(), wasBaby ? 12 : 5);
 
+            // Baby loot: Spawn a variable number of Prismarine Shards.
             int shards = wasBaby ? 1 : 2 + level.getRandom().nextInt(3);
             level.addFreshEntity(new ItemEntity(level, this.getX(), this.getY(), this.getZ(),
                     new ItemStack(Items.PRISMARINE_SHARD, shards)));
 
             if (!wasBaby) {
+                // Adult loot: Spawn Prismarine Crystals.
                 int crystals = 1 + level.getRandom().nextInt(2);
                 level.addFreshEntity(new ItemEntity(level, this.getX(), this.getY(), this.getZ(),
                         new ItemStack(Items.PRISMARINE_CRYSTALS, crystals)));
 
+                // 10% chance to drop a rare Nautilus Shell.
                 if (level.getRandom().nextFloat() < 0.10f) {
                     level.addFreshEntity(new ItemEntity(level, this.getX(), this.getY(), this.getZ(),
                             new ItemStack(Items.NAUTILUS_SHELL, 1)));
@@ -171,16 +177,26 @@ public class WaterAttenderMob extends AttenderMob {
         blowBubbles(level);
     }
 
+    /**
+     * Emits bubble particles if the mob is currently submerged in water.
+     *
+     * @param level The server level context.
+     */
     protected void blowBubbles(ServerLevel level) {
         if (this.isInWater()) {
+            // Randomly emit bubbles to simulate movement through water.
             if (level.getRandom().nextInt(3) == 0) {
-                // Bubble trail underwater
                 level.sendParticles(ParticleTypes.BUBBLE, this.getX(), this.getY() + 0.4, this.getZ(), 2, 0.25, 0.25,
                         0.25, 0.05);
             }
         }
     }
 
+    /**
+     * Calculates the air supply delta based on the mob's current location.
+     *
+     * @return 4 if the mob is in water (providing air), -1 otherwise.
+     */
     protected int getAirSupplyDelta() {
         if (isEyeInFluid(FluidTags.WATER)) {
             return 4;
@@ -192,7 +208,7 @@ public class WaterAttenderMob extends AttenderMob {
      * Creates the navigation path used for movement.
      *
      * @param level The level context.
-     * @return The created PathNavigation instance.
+     * @return The created PathNavigation instance, specialized for water movement.
      */
     @Override
     protected PathNavigation createNavigation(Level level) {
@@ -200,8 +216,7 @@ public class WaterAttenderMob extends AttenderMob {
     }
 
     /**
-     * Adds wandering goals to the mob's goal selector.
-     * This adds a goal for random swimming behavior.
+     * Adds wandering goals to the mob's goal selector, enabling random swimming behavior.
      */
     @Override
     protected void addWanderingGoal() {
@@ -211,7 +226,7 @@ public class WaterAttenderMob extends AttenderMob {
     /**
      * Checks if the mob can fly in the air.
      *
-     * @return true if the mob can fly, false otherwise.
+     * @return false, as this mob is primarily designed for water movement.
      */
     @Override
     protected boolean canFlyInAir() {
@@ -219,7 +234,7 @@ public class WaterAttenderMob extends AttenderMob {
     }
 
     /**
-     * Adds calm wandering goals to the mob's goal selector.
+     * Adds calm wandering goals to the mob's goal selector, allowing for less erratic movement.
      */
     @Override
     protected void addWanderingCalmGoal() {
@@ -229,7 +244,7 @@ public class WaterAttenderMob extends AttenderMob {
     /**
      * Checks if the mob can breathe underwater.
      *
-     * @return true if the mob can breathe underwater, false otherwise.
+     * @return true, as the mob is aquatic by nature.
      */
     @Override
     public boolean canBreatheUnderwater() {
@@ -248,10 +263,10 @@ public class WaterAttenderMob extends AttenderMob {
     }
 
     /**
-     * Checks if mob can eat it to multiply or grow up.
+     * Checks if the mob can consume a given item stack to multiply or grow.
      *
      * @param stack item that is offered.
-     * @return true if it can be eaten.
+     * @return true if the item is consumable by the Water Attender Mob.
      */
     public boolean isConsumableByMob(ItemStack stack) {
         return stack.is(Items.GUNPOWDER) ||
@@ -261,10 +276,12 @@ public class WaterAttenderMob extends AttenderMob {
     }
 
     /**
-     * (non-Javadoc)
-     * 
-     * @see net.minecraft.world.entity.PathfinderMob#getWalkTargetValue(net.minecraft.core.BlockPos,
-     *      net.minecraft.world.level.LevelReader)
+     * Determines the walk target value for pathfinding.
+     * It prioritizes water blocks, giving them a high attraction value.
+     *
+     * @param pos The block position to check.
+     * @param level The level reader context.
+     * @return A float representing the attraction value, favoring water.
      */
     @Override
     public float getWalkTargetValue(BlockPos pos, LevelReader level) {

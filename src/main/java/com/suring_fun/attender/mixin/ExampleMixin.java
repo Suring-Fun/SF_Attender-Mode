@@ -7,13 +7,18 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * This mixin targets the MinecraftServer class to inject code into the loadLevel method.
+ * Provides a mixin for the MinecraftServer class to hook into the level loading process.
+ * This allows custom logic to execute at the beginning of level loading.
  */
 @Mixin(MinecraftServer.class)
 public class ExampleMixin {
+    // ==================== FIELDS ====================
+
+    // ==================== METHODS ====================
+
     /**
-     * Injects the 'init' method at the HEAD of the MinecraftServer.loadLevel() method.
-     * This method is executed at the beginning of the loadLevel process.
+     * Injects a method named 'init' at the HEAD of the MinecraftServer.loadLevel() method.
+     * This ensures that the injected code runs immediately when the server begins loading a new level.
      *
      * @param info The CallbackInfo object, providing context about the injection point.
      */

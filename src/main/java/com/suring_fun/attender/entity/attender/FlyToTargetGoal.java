@@ -6,8 +6,9 @@ import net.minecraft.world.entity.ai.goal.Goal;
 import java.util.EnumSet;
 
 /**
- * A Goal that makes an AttenderMob fly towards a target entity.
- * This goal manages the logic for moving the mob towards a specified target.
+ * A goal that instructs an AttenderMob to fly towards a specified target entity.
+ * This goal manages the logic for moving the mob towards the target, handling both
+ * close-range direct movement and long-range pathfinding.
  */
 public class FlyToTargetGoal extends Goal {
     private final AttenderMob mob;
@@ -29,7 +30,7 @@ public class FlyToTargetGoal extends Goal {
 
     /**
      * Checks if the goal can be used.
-     * The goal can be used only if a target entity exists and is alive.
+     * The goal can be used only if a valid, living target entity is present.
      *
      * @return true if the goal can be used, false otherwise.
      */
@@ -41,7 +42,7 @@ public class FlyToTargetGoal extends Goal {
 
     /**
      * Checks if the goal can continue to be used.
-     * The goal can continue if a target entity exists and is alive.
+     * The goal can continue as long as a valid, living target entity is present.
      *
      * @return true if the goal can continue to be used, false otherwise.
      */
@@ -52,7 +53,7 @@ public class FlyToTargetGoal extends Goal {
     }
 
     /**
-     * Resets the tick counter when the goal starts.
+     * Resets the tick counter when the goal starts, initiating the movement sequence.
      */
     @Override
     public void start() {
@@ -61,7 +62,7 @@ public class FlyToTargetGoal extends Goal {
 
     /**
      * Stops the navigation control of the mob.
-     * This is typically used to halt movement when the goal is no longer active.
+     * This is called when the goal is no longer active, halting any current movement.
      */
     @Override
     public void stop() {
@@ -70,7 +71,8 @@ public class FlyToTargetGoal extends Goal {
 
     /**
      * Executes the logic for this goal every game tick.
-     * This method handles the logic for flying the mob towards the target.
+     * This method handles the logic for flying the mob towards the target, switching
+     * between direct movement and pathfinding based on distance.
      */
     @Override
     public void tick() {
@@ -79,17 +81,17 @@ public class FlyToTargetGoal extends Goal {
             return;
         }
 
-        // Turn the mob to look at the target every tick for smooth animation and explosion effects.
+        // Continuously orient the mob to face the target for visual consistency and effect triggers.
         this.mob.getLookControl().setLookAt(target, 30.0f, 30.0f);
 
         double distSqr = this.mob.distanceToSqr(target);
 
         if (distSqr < 25.0) {
-            // Close distance (< 5 blocks): fly directly without 3D A* pathfinding.
+            // Close distance (< 5 blocks): bypass complex pathfinding and move directly towards the target.
             if (!this.mob.getNavigation().isDone()) {
                 this.mob.getNavigation().stop();
             }
-            // Set the desired position directly to the target's location, adjusting Y slightly for better positioning.
+            // Set the desired position directly to the target's location, offsetting Y slightly above the target's center.
             this.mob.getMoveControl().setWantedPosition(
                     target.getX(),
                     target.getY() + target.getBbHeight() * 0.5,
@@ -98,12 +100,12 @@ public class FlyToTargetGoal extends Goal {
             );
             this.recalcTicks = 0;
         } else {
-            // Long distance: recalculate the 3D path every 12 ticks (+ a random offset of 0-3 ticks,
-            // to prevent a swarm of drones from calculating the same path in the same tick).
+            // Long distance: manage pathfinding to prevent excessive CPU load by recalculating the path periodically.
             if (--this.recalcTicks <= 0) {
-                // Reset the tick counter to a random value between 12 and 15.
+                // Reset the tick counter to a random value between 12 and 15 ticks.
+                // This random offset prevents multiple drones from recalculating the exact same path simultaneously.
                 this.recalcTicks = 12 + this.mob.getRandom().nextInt(4);
-                // Initiate the 3D pathfinding movement towards the target.
+                // Initiate the 3D pathfinding movement towards the target using the mob's navigation system.
                 this.mob.getNavigation().moveTo(target, this.speedModifier);
             }
         }

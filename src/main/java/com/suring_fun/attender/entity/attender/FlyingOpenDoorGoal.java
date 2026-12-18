@@ -6,12 +6,15 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.ai.goal.Goal;
 
 /**
- * A Goal that attempts to open a door if the mob is close enough and not incapacitated.
+ * A goal that attempts to open a door if the mob is close enough and not incapacitated.
  * This goal is designed to run concurrently while the mob is chasing.
  */
 public class FlyingOpenDoorGoal extends Goal {
+    // ==================== FIELDS ====================
     private final AttenderMob mob;
     private int scanDelay = 0;
+
+    // ==================== METHODS ====================
 
     /**
      * Constructs a new FlyingOpenDoorGoal.
@@ -31,7 +34,7 @@ public class FlyingOpenDoorGoal extends Goal {
      */
     @Override
     public boolean canUse() {
-        // Check if the mob is dying, in which case the goal cannot proceed.
+        // Check if the mob is dying (e.g., "death from cringe"), in which case the goal cannot proceed.
         if (this.mob.isDyingBrick()) {
             return false;
         }

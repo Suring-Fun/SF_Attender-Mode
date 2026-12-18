@@ -18,9 +18,13 @@ import net.minecraft.world.phys.AABB;
 
 /**
  * Block entity responsible for spawning Attender mobs in a timed sequence.
+ * This block acts as an explosive spawner that activates when a player is nearby.
  */
 public class AttenderSpawnerBlockEntity extends BlockEntity {
-    private int spawnDelay = 40; // Initial spawn delay in ticks, corresponding to the first wave after 2 seconds.
+    /**
+     * Initial spawn delay in ticks. This corresponds to the first wave occurring after 2 seconds.
+     */
+    private int spawnDelay = 40;
 
     /**
      * Constructs a new AttenderSpawnerBlockEntity.
@@ -42,15 +46,16 @@ public class AttenderSpawnerBlockEntity extends BlockEntity {
      * @param be The BlockEntity instance.
      */
     public static void serverTick(Level level, BlockPos pos, BlockState state, AttenderSpawnerBlockEntity be) {
+        // Ensure the level is a server-side level before proceeding with spawning logic.
         if (!(level instanceof ServerLevel serverLevel))
             return;
 
-        // 1. Only activate if a non-spectator player is within 36 blocks
+        // 1. Only activate if a non-spectator player is within 36 blocks of the spawner.
         if (!serverLevel.hasNearbyAlivePlayer(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 36.0)) {
             return;
         }
 
-        // 2. Emit flame/smoke particles every few ticks so players see it's active
+        // 2. Emit flame particles every few ticks to visually indicate the spawner is active.
         if (serverLevel.getRandom().nextInt(4) == 0) {
             serverLevel.sendParticles(
                     ParticleTypes.FLAME,
@@ -58,13 +63,14 @@ public class AttenderSpawnerBlockEntity extends BlockEntity {
                     2, 0.3, 0.2, 0.3, 0.01);
         }
 
+        // If the spawn delay is greater than 0, we are currently waiting for the next spawn cycle.
         if (--be.spawnDelay > 0)
             return;
 
         // Reset cooldown: Set the next spawn delay to a random value between 60 and 140 ticks (3 to 7 seconds).
         be.spawnDelay = 60 + serverLevel.getRandom().nextInt(80);
 
-        // 3. Cap local mobs within 12 blocks (now includes Endermen!)
+        // 3. Cap local mobs within 12 blocks to prevent overwhelming the area.
         // Check the number of mobs of type AttenderMob, Skeleton, or Enderman within a 12-block radius.
         int nearbyMobs = serverLevel.getEntitiesOfClass(
                 Mob.class,
@@ -73,7 +79,7 @@ public class AttenderSpawnerBlockEntity extends BlockEntity {
         if (nearbyMobs >= 8)
             return;
 
-        // 4. Spawn 2 mobs per wave: 55% Attender, 35% Skeleton, 10% rare Enderman
+        // 4. Spawn 2 mobs per wave, distributing them based on weighted probabilities.
         for (int i = 0; i < 2; i++) {
             // Calculate random position within a 12-block radius around the center, plus some jitter.
             double x = pos.getX() + 0.5 + (serverLevel.getRandom().nextDouble() - 0.5) * 6.0;

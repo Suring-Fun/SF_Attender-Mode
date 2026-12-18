@@ -9,7 +9,8 @@ import com.suring_fun.attender.entity.cave_villager.MilitiaNode;
 
 /**
  * Mixin for LivingEntity to inject militia-related fields and methods.
- * This mixin targets LivingEntity to add functionality related to militia leaders and followers.
+ * This mixin targets LivingEntity to add functionality related to militia leaders and followers,
+ * allowing entities to participate in the underground militia system.
  */
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMilitiaMixin implements MilitiaNode {

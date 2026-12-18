@@ -17,9 +17,24 @@ import java.util.function.BiPredicate;
 
 /**
  * A mob entity that extends AttenderMob, specifically designed to interact with
- * gold blocks.
+ * gold blocks in the Nether biome.
  */
 public class NetherAttenderMob extends AttenderMob {
+
+    // ==================== FIELDS ====================
+    /**
+     * A predicate used to check if a given block position contains a gold-related block.
+     * This includes Gold Blocks, Raw Gold Blocks, Gilded Blackstone, and Nether Gold Ore.
+     */
+    public static final BiPredicate<Level, BlockPos> GOLD_PREDICATE = (level, pos) -> {
+        BlockState state = level.getBlockState(pos);
+        return state.is(Blocks.GOLD_BLOCK)
+                || state.is(Blocks.RAW_GOLD_BLOCK)
+                || state.is(Blocks.GILDED_BLACKSTONE)
+                || state.is(Blocks.NETHER_GOLD_ORE);
+    };
+
+    // ==================== METHODS ====================
 
     /**
      * Constructs a new NetherAttenderMob.
@@ -30,21 +45,6 @@ public class NetherAttenderMob extends AttenderMob {
     public NetherAttenderMob(EntityType<? extends AttenderMob> type, Level level) {
         super(type, level);
     }
-
-    /**
-     * A predicate to check if a given block position contains a gold-related block.
-     *
-     * @param level The level whose blocks are to be checked.
-     * @param pos   The block position to check.
-     * @return true if the block state indicates a gold block, false otherwise.
-     */
-    public static final BiPredicate<Level, BlockPos> GOLD_PREDICATE = (level, pos) -> {
-        BlockState state = level.getBlockState(pos);
-        return state.is(Blocks.GOLD_BLOCK)
-                || state.is(Blocks.RAW_GOLD_BLOCK)
-                || state.is(Blocks.GILDED_BLACKSTONE)
-                || state.is(Blocks.NETHER_GOLD_ORE);
-    };
 
     /**
      * Overrides the method to set up the curiosity goals for this mob.

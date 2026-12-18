@@ -12,6 +12,10 @@ import org.jetbrains.annotations.Nullable;
  */
 public class RandomAirAndWaterFlyingGoal extends WaterAvoidingRandomFlyingGoal {
 
+    // ==================== FIELDS ====================
+
+    // ==================== METHODS ====================
+
     /**
      * Constructs a new RandomAirAndWaterFlyingGoal.
      *
@@ -34,7 +38,7 @@ public class RandomAirAndWaterFlyingGoal extends WaterAvoidingRandomFlyingGoal {
     @Override
     protected Vec3 getPosition() {
         Vec3 viewVector = this.mob.getViewVector(0.0f);
-        // Remove the fallback to super.getPosition() to avoid double searching for points in tight caves.
+        // Calculate a random position in the air/water, avoiding the default super.getPosition() logic to prevent redundant searches in confined spaces like caves.
         return AirAndWaterRandomPos.getPos(
                 this.mob,
                 10,

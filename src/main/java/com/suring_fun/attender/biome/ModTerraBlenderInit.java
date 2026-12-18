@@ -8,10 +8,19 @@ import terrablender.api.TerraBlenderApi;
 
 /**
  * Implements the TerraBlenderApi interface to register custom regions during the initialization phase.
+ * This class is responsible for injecting custom biome logic into the world generation pipeline.
  */
 public class ModTerraBlenderInit implements TerraBlenderApi {
+    // ==================== FIELDS ====================
+
+    // ==================== METHODS ====================
+
     /**
      * Registers custom regions with the TerraBlender system when the API is initialized.
+     * This method sets up the Blasted Wastes region to be generated in the Overworld.
+     *
+     * @implNote The weight of 2 ensures the region is generated at a standard, full size without
+     * taking over the entire world generation space.
      */
     @Override
     public void onTerraBlenderInitialized() {

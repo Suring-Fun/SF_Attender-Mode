@@ -20,20 +20,16 @@ import java.util.function.BiPredicate;
 
 /**
  * A specialized version of AttenderMob designed to interact with specific
- * end-game blocks
- * (like Chorus Flower or Chorus Plant) for its curiosity goals.
+ * end-game blocks (like Chorus Flower or Chorus Plant) for its curiosity goals.
+ * This mob is characterized by its fast flight and ability to teleport behind targets.
  */
 public class EndAttenderMob extends AttenderMob {
 
+    // ==================== FIELDS ====================
     /**
      * Predicate to check if a given block position contains an object that triggers
      * the End Attender's curiosity goals.
      * This predicate checks for Chorus Flower, Chorus Plant, or Purpur Block.
-     *
-     * @param level The level whose block states are to be checked.
-     * @param pos   The BlockPos to check.
-     * @return true if the block state matches one of the specified end-game blocks,
-     *         false otherwise.
      */
     public static final BiPredicate<Level, BlockPos> END_OBJECT_PREDICATE = (level, pos) -> {
         BlockState state = level.getBlockState(pos);
@@ -42,7 +38,12 @@ public class EndAttenderMob extends AttenderMob {
                 || state.is(Blocks.PURPUR_BLOCK);
     };
 
+    /**
+     * Internal counter tracking the cooldown for the teleport mechanic.
+     */
     private int teleportCooldown = 0;
+
+    // ==================== METHODS ====================
 
     /**
      * Constructs an EndAttenderMob.
@@ -77,7 +78,8 @@ public class EndAttenderMob extends AttenderMob {
      */
     @Override
     protected float getRiddenSpeedMultiplier() {
-        return this.isBaby() ? 0.30f : 0.45f; // End Attenders are the fastest flying mounts!
+        // End Attenders are the fastest flying mounts!
+        return this.isBaby() ? 0.30f : 0.45f;
     }
 
     /**
@@ -109,7 +111,7 @@ public class EndAttenderMob extends AttenderMob {
 
     /**
      * Handles the logic executed every tick for the AttenderMob.
-     * This includes managing teleport cooldowns and handling particle effects and
+     * This includes managing teleport cooldown and handling particle effects and
      * blink mechanics.
      *
      * @param level The server level context.

@@ -26,11 +26,13 @@ import java.util.function.Predicate;
 
 /**
  * Utility class for handling door block logic, including checking if doors are closed or openable.
+ * This class provides a unified interface to check passage validity and toggle states for various door-like blocks.
  */
 public final class DoorUtils {
 
     /**
      * Interface defining the contract for door block adapters.
+     * Each adapter handles a specific type of door block and defines its behavior.
      */
     private interface DoorAdapter {
         /**
@@ -65,6 +67,7 @@ public final class DoorUtils {
 
     /**
      * List of door adapters to check against for determining door behavior.
+     * This list contains specific implementations for Doors, Gates, and Trapdoors.
      */
     private static final List<DoorAdapter> ADAPTERS = List.of(
             // 1. Regular and iron doors (only check the lower half to avoid counting the door twice)
@@ -76,16 +79,19 @@ public final class DoorUtils {
 
                 @Override
                 public boolean isBlockingAndValid(Level level, BlockPos pos, BlockState state) {
+                    // Only process the lower half of the door block to prevent double-checking
                     if (state.getValue(DoorBlock.HALF) != DoubleBlockHalf.LOWER) {
                         return false;
                     }
                     Direction blockingAxis = getDoorBlockingAxis(state);
+                    // Check if there is a valid passage either forward or backward along the door's axis
                     return hasValidPassageAlongAxis(level, pos, blockingAxis)
                             || hasValidPassageAlongAxis(level, pos, blockingAxis.getOpposite());
                 }
 
                 @Override
                 public boolean toggle(Level level, BlockPos pos, BlockState state, Entity actor) {
+                    // Toggle the open state and apply the change to the block
                     boolean nextOpen = !state.getValue(DoorBlock.OPEN);
                     ((DoorBlock) state.getBlock()).setOpen(actor, level, state, pos, nextOpen);
                     return true;
@@ -100,9 +106,10 @@ public final class DoorUtils {
                     WoodType.OAK.fenceGateClose(),
                     (level, pos, state) -> {
                         if (state.getValue(FenceGateBlock.OPEN)) {
-                            return false;
+                            return false; // Gate is already open, not blocking
                         }
                         Direction facing = state.getValue(FenceGateBlock.FACING);
+                        // Check passage along the gate's facing direction or opposite
                         return hasValidPassageAlongAxis(level, pos, facing)
                                 || hasValidPassageAlongAxis(level, pos, facing.getOpposite());
                     }),
@@ -116,10 +123,10 @@ public final class DoorUtils {
                     BlockSetType.OAK.trapdoorClose(),
                     (level, pos, state) -> {
                         if (!state.getValue(TrapDoorBlock.OPEN)) {
-                            // Horizontal trapdoor: closes passage from above downwards
+                            // Horizontal trapdoor: checks if passage is clear above and below
                             return isPassableOrOpenable(level, pos.above()) && isPassableOrOpenable(level, pos.below());
                         } else {
-                            // Vertical trapdoor: closes passage in the wall along the FACING axis
+                            // Vertical trapdoor: checks passage along the facing axis
                             Direction facing = state.getValue(TrapDoorBlock.FACING);
                             return hasValidPassageAlongAxis(level, pos, facing)
                                     || hasValidPassageAlongAxis(level, pos, facing.getOpposite());
@@ -130,6 +137,7 @@ public final class DoorUtils {
 
     /**
      * Functional interface for validating block states.
+     * Used by PropertyToggleAdapter to encapsulate validation logic.
      */
     @FunctionalInterface
     private interface BlockValidator {
@@ -146,6 +154,7 @@ public final class DoorUtils {
 
     /**
      * Adapter implementation for blocks whose state can be toggled (e.g., doors).
+     * This record implements DoorAdapter and handles the logic for state changes, sounds, and game events.
      */
     private record PropertyToggleAdapter(
             Predicate<BlockState> matcher,
@@ -166,8 +175,11 @@ public final class DoorUtils {
 
         @Override
         public boolean toggle(Level level, BlockPos pos, BlockState state, Entity actor) {
+            // Determine the next state (open <-> closed)
             boolean nextOpen = !state.getValue(openProperty);
+            // Set the new block state and update clients immediately
             level.setBlock(pos, state.setValue(openProperty, nextOpen), Block.UPDATE_CLIENTS | Block.UPDATE_IMMEDIATE);
+            // Play appropriate sound effect
             level.playSound(
                     null,
                     pos,
@@ -175,6 +187,7 @@ public final class DoorUtils {
                     SoundSource.BLOCKS,
                     1.0f,
                     level.getRandom().nextFloat() * 0.1f + 0.9f);
+            // Trigger a game event for listeners
             level.gameEvent(actor, nextOpen ? GameEvent.BLOCK_OPEN : GameEvent.BLOCK_CLOSE, pos);
             return true;
         }
@@ -182,9 +195,13 @@ public final class DoorUtils {
 
     /**
      * Predicate used to check if a door is closed.
+     * Delegates the check to the static isClosedDoor method.
      */
     public static final BiPredicate<Level, BlockPos> CLOSED_DOOR_PREDICATE = DoorUtils::isClosedDoor;
 
+    /**
+     * Private constructor to prevent instantiation of this utility class.
+     */
     private DoorUtils() {
     }
 
@@ -232,6 +249,7 @@ public final class DoorUtils {
                 .map(adapter -> adapter.toggle(level, pos, state, actor))
                 .orElse(false);
 
+        // If toggled and the actor implements DoorListener on a server level, notify the listener.
         if (toggled && actor instanceof DoorListener listener && level instanceof ServerLevel serverLevel) {
             listener.onDoorToggled(serverLevel, pos, level.getBlockState(pos));
         }
@@ -256,6 +274,7 @@ public final class DoorUtils {
 
     /**
      * Checks if there is a valid passage along a specific direction axis.
+     * This checks for a clear path through the space adjacent to the door.
      *
      * @param level The level context.
      * @param pos The position of the door block.
@@ -269,14 +288,16 @@ public final class DoorUtils {
         BlockPos back = pos.relative(dir.getOpposite());
 
         // Step 2: Corridor check [empty] - [door] - [empty]
+        // Checks if both the space immediately in front and immediately behind the door are passable/openable.
         if (!isPassableOrOpenable(level, front) || !isPassableOrOpenable(level, back)) {
             return false;
         }
 
-        // Step 1, Filter #1: [!empty] [door] [!empty]
+        // Step 1, Filter #1: [!empty] [door] [!empty] - Checks if the sides are solid blocks
         boolean filter1 = !isPassable(level, pos.relative(left)) && !isPassable(level, pos.relative(right));
 
         // Step 1, Filter #2: [!empty] [any] [!empty] one step forward along the hypothesized axis
+        // Checks if the corners one step ahead are solid blocks
         boolean filter2 = !isPassable(level, front.relative(left)) && !isPassable(level, front.relative(right));
 
         return filter1 || filter2;
@@ -284,6 +305,7 @@ public final class DoorUtils {
 
     /**
      * Checks if a position is passable or openable.
+     * A position is considered passable if it is air, or if it contains a block that can be toggled (like a door).
      *
      * @param level The level context.
      * @param pos The position to check.
@@ -299,7 +321,7 @@ public final class DoorUtils {
     }
 
     /**
-     * Checks if a position is completely passable (i.e., it is air or an open door).
+     * Checks if a position is completely passable (i.e., it is air).
      *
      * @param level The level context.
      * @param pos The position to check.

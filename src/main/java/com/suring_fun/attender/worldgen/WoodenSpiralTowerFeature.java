@@ -25,20 +25,23 @@ import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 /**
- * Implements a feature for generating a Wooden Spiral Tower structure in the world generation.
- * This feature defines the geometry, block types, and loot table for the tower.
+ * Implements a world generation feature for creating a Wooden Spiral Tower structure.
+ * This feature defines the geometry, block types, and loot table for the tower,
+ * incorporating both standard and fireproof variations based on height.
  */
 public class WoodenSpiralTowerFeature implements Feature {
 
+    // ==================== FIELDS ====================
     /** The singleton instance of the WoodenSpiralTowerFeature. */
     public static final WoodenSpiralTowerFeature INSTANCE = new WoodenSpiralTowerFeature();
     /** The MapCodec for serializing and deserializing this Feature. */
     public static final MapCodec<WoodenSpiralTowerFeature> CODEC = MapCodec.unit(INSTANCE);
-
     /** The ResourceKey for the loot table associated with the chest at the top of the tower. */
     public static final ResourceKey<LootTable> TOWER_CHEST_LOOT = ResourceKey.create(
             Registries.LOOT_TABLE,
             Identifier.fromNamespaceAndPath("sf_attender_mode", "chests/wooden_spiral_tower"));
+
+    // ==================== METHODS ====================
 
     /**
      * Provides the MapCodec for this feature.
@@ -52,6 +55,7 @@ public class WoodenSpiralTowerFeature implements Feature {
 
     /**
      * Determines if the tower feature can be placed at the given surface origin.
+     * It checks for solid ground and excludes incompatible block types like Mangrove Planks or Crimson Planks.
      *
      * @param level The world generation level where the feature is being placed.
      * @param chunkGenerator The chunk generator responsible for generating the chunk.
@@ -88,7 +92,7 @@ public class WoodenSpiralTowerFeature implements Feature {
         BlockState window = Blocks.GLASS.defaultBlockState();
         BlockState air = Blocks.AIR.defaultBlockState();
 
-        // Defines the coordinates for corner placements.
+        // Defines the coordinates for corner placements relative to the origin.
         int[][] cornerLandings = {
                 { -1, -1 }, // 0: SW
                 { 1, -1 }, // 1: SE
@@ -96,7 +100,7 @@ public class WoodenSpiralTowerFeature implements Feature {
                 { -1, 1 } // 3: NW
         };
 
-        // Defines the directions for attached stairs.
+        // Defines the directions for attached stairs relative to the origin.
         int[][] attachedStairs = {
                 { -1, 0 }, // 0: West -> SW
                 { 0, -1 }, // 1: North -> SE
@@ -112,17 +116,19 @@ public class WoodenSpiralTowerFeature implements Feature {
 
         // PASS 1: Walls, windows, central pillar, and spiral staircase.
         for (int y = minY; y <= maxY; y++) {
-            // Determine if the current level is fireproof based on a random check around a base level.
-            boolean isFireproof = y <= fireproofY + random.nextIntBetweenInclusive(-3, 3);
-            BlockState wall = isFireproof ? lowerWall : upperWall;
-            BlockState pillar = isFireproof ? lowerPillar : upperPillar;
-            BlockState stairBase = isFireproof ? lowerStair : upperStair;
-
+            
             // Determine the index for the spiral pattern based on the current Y level.
             int stepIndex = Math.floorMod(y, 4);
-
+            
             for (int dx = -2; dx <= 2; dx++) {
                 for (int dz = -2; dz <= 2; dz++) {
+                    // Determine if the current level is fireproof based on a random check around a base level.
+                    // Update fireproof to get dithering effect.
+                    boolean isFireproof = y <= fireproofY + random.nextIntBetweenInclusive(-3, 3);
+                    BlockState wall = isFireproof ? lowerWall : upperWall;
+                    BlockState pillar = isFireproof ? lowerPillar : upperPillar;
+                    BlockState stairBase = isFireproof ? lowerStair : upperStair;
+                    
                     BlockPos pos = new BlockPos(surfaceOrigin.getX() + dx, y, surfaceOrigin.getZ() + dz);
 
                     // Skip if the position is occupied by bedrock.
@@ -164,6 +170,11 @@ public class WoodenSpiralTowerFeature implements Feature {
                 }
             }
 
+            // Recalc blocks second time.
+            boolean isFireproof = y <= fireproofY + random.nextIntBetweenInclusive(-3, 3);
+            BlockState wall = isFireproof ? lowerWall : upperWall;
+            BlockState stairBase = isFireproof ? lowerStair : upperStair;
+                    
             // Handle the base layer placement.
             if (y == minY) {
                 for (int dx = -1; dx <= 1; dx++) {
@@ -268,7 +279,7 @@ public class WoodenSpiralTowerFeature implements Feature {
     }
 
     /**
-     * Adds rounded trim elements to the specified level.
+     * Adds rounded trim elements to the specified level by placing stairs around the origin.
      *
      * @param level The world generation level to modify.
      * @param origin The base position for the trim.

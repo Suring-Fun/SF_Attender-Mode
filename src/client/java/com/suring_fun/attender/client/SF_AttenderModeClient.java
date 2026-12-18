@@ -10,17 +10,21 @@ import net.minecraft.world.level.block.Blocks;
 
 /**
  * Client-side initializer for the Attender mode features.
- * This class registers custom entity renderers for various modded entities.
+ * This class is responsible for registering custom entity renderers for various modded entities
+ * to ensure they are displayed correctly in the game world.
  */
 public class SF_AttenderModeClient implements ClientModInitializer {
+    // ==================== FIELDS ====================
+
+    // ==================== METHODS ====================
+
     /**
      * Initializes the client-side rendering components for the mod.
-     * This method is called when the client initializes.
+     * This method is called when the client initializes and sets up the visual representation
+     * for all custom entities.
      */
     @Override
     public void onInitializeClient() {
-        // This entrypoint is suitable for setting up client-specific logic, such as
-        // rendering.
         // Register the renderer for the ATTENDER entity type, using TNT blocks for rendering.
         EntityRenderers.register(ModEntities.ATTENDER,
                 ctx -> new AttenderRenderer<>(ctx, Blocks.TNT.defaultBlockState()));

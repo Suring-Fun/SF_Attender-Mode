@@ -23,6 +23,7 @@ import java.util.EnumSet;
  * @param <T> The type of Mob, which must extend both LivingEntity and RangedAttackMob.
  */
 public class VillagerBowAttackGoal<T extends Mob & RangedAttackMob> extends Goal {
+    // ==================== FIELDS ====================
     private final T mob;
     private final double speedModifier;
     private final int attackIntervalMin;
@@ -32,6 +33,8 @@ public class VillagerBowAttackGoal<T extends Mob & RangedAttackMob> extends Goal
     private boolean strafingClockwise;
     private boolean strafingBackwards;
     private int strafingTime = -1;
+
+    // ==================== METHODS ====================
 
     /**
      * Constructs a new VillagerBowAttackGoal.

@@ -3,6 +3,7 @@ package com.suring_fun.attender.worldgen;
 import com.mojang.serialization.MapCodec;
 import com.suring_fun.attender.entity.ModEntities;
 import com.suring_fun.attender.entity.cave_villager.CaveVillager;
+import com.suring_fun.attender.generators.MarkovNameGenerator;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -10,6 +11,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.RandomSource;
@@ -84,6 +86,8 @@ public class UndergroundHouseFeature implements Feature {
             Blocks.GRINDSTONE.defaultBlockState(),
             Blocks.ENCHANTING_TABLE.defaultBlockState()
     };
+
+    private static final MarkovNameGenerator names = new MarkovNameGenerator("/data/sf_attender_mode/names/euro_names.json");
 
     /**
      * Provides the MapCodec for this feature.
@@ -288,9 +292,12 @@ public class UndergroundHouseFeature implements Feature {
                         int patientNumber = random.nextIntBetweenInclusive(10000, 99999);
                         caveVillager.setCustomName(Component.translatable(
                                 "entity.sf_attender_mode.cave_villager.cursed_name",
-                                String.valueOf(patientNumber)));
+                                String.valueOf(patientNumber)).setStyle(Style.EMPTY.withColor(0xFF5555).withItalic(false)));
                         // false = name is visible when aiming (like a sign), true = glows through walls always
                         caveVillager.setCustomNameVisible(false);
+                    }
+                    else {
+                        caveVillager.setCustomName(Component.literal(names.generate(random, 4, 32)));
                     }
 
                     level.addFreshEntity(caveVillager);

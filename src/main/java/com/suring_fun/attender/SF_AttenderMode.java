@@ -16,6 +16,8 @@ import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton;
 import net.minecraft.world.level.BaseSpawner;
 import net.minecraft.world.level.biome.Biome;
 
+import java.io.IOException;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,6 +26,7 @@ import com.suring_fun.attender.block.ModBlocks;
 import com.suring_fun.attender.entity.ModEntities;
 import com.suring_fun.attender.entity.attender.AttenderMob;
 import com.suring_fun.attender.entity.cave_villager.CaveVillager;
+import com.suring_fun.attender.entity.cave_villager.CaveVillagerNames;
 import com.suring_fun.attender.entity.cave_villager.GlobalFollowMilitiaCalculator;
 import com.suring_fun.attender.item.ModItems;
 import com.suring_fun.attender.loot.TowerChestPoolEntry;
@@ -166,6 +169,12 @@ public class SF_AttenderMode implements ModInitializer {
         // Registers default instance of GlobalFollowMilitiaCalculator to
         // handle CaveVillager movenment.
         GlobalFollowMilitiaCalculator.registerDefault();
+        
+        try {
+                CaveVillagerNames.register();
+        } catch (IOException e) {
+                LOGGER.error("CaveVillagerNames can't load LLM. Entire game can crash.", e);;
+        }
 
         LOGGER.info("DONE!");
     }

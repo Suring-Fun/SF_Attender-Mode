@@ -88,7 +88,6 @@ public class UndergroundHouseFeature implements Feature {
             Blocks.ENCHANTING_TABLE.defaultBlockState()
     };
 
-    private static final MarkovNameGenerator names = new MarkovNameGenerator("/data/sf_attender_mode/names/euro_names.json");
 
     // ==================== METHODS ====================
 
@@ -290,18 +289,9 @@ public class UndergroundHouseFeature implements Feature {
 
                     caveVillager.setupCaveVillager(level.getLevel(), profHolder, typeHolder, isCursedHouse);
 
-                    // If the house is cursed, assign a localized sign "Patient No.XXXXX"
-                    if (isCursedHouse) {
-                        int patientNumber = random.nextIntBetweenInclusive(10000, 99999);
-                        caveVillager.setCustomName(Component.translatable(
-                                "entity.sf_attender_mode.cave_villager.cursed_name",
-                                String.valueOf(patientNumber)).setStyle(Style.EMPTY.withColor(0xFF5555).withItalic(false)));
-                        // false = name is visible when aiming (like a sign), true = glows through walls always
-                        caveVillager.setCustomNameVisible(false);
-                    }
-                    else {
-                        caveVillager.setCustomName(Component.literal(names.generate(random, 4, 32)));
-                    }
+                    // Assign unique identifer.
+                    caveVillager.setDisplaySeed(random.nextLong());
+                    
 
                     level.addFreshEntity(caveVillager);
                 }

@@ -49,6 +49,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -647,16 +648,37 @@ public class CaveVillager extends Villager implements RangedAttackMob {
     private String displayLang;
 
     private long usedDisplaySeed;
-
+    /**
+     * Retrieves the seed used for deterministic generation of this entity's display name.
+     *
+     * @return the display seed stored in the entity's synchronized data
+     */
     long getDisplaySeed() {
         return this.getEntityData().get(DATA_DISPLAY_SEED);
     }
 
+    /**
+     * Sets a new seed for generating this entity's display name and invalidates
+     * the currently cached name so it will be regenerated on the next request.
+     *
+     * @param displaySeed the new seed value to synchronize across clients
+     */
     public void setDisplaySeed(long displaySeed) {
         this.getEntityData().set(DATA_DISPLAY_SEED, displaySeed);
         displayName = null;
     }
 
+    /**
+     * Generates a formatted display name component for this cave villager based on its
+     * current {@linkplain #getDisplaySeed() display seed} and state.
+     * <p>
+     * If the entity {@linkplain #isCursed() is cursed}, a red, non-italicized "patient"
+     * identifier with a random 5-digit number is generated. Otherwise, a procedural name
+     * is created and translated into the target language.
+     *
+     * @param lang the Minecraft language code (e.g., {@code "en_us"}, {@code "ru_ru"}, {@code "rpr"})
+     * @return the newly constructed {@link Component} representing the entity's name
+     */
     private Component createDisplayName(String lang) {
         long displaySeed = getDisplaySeed();
         var random = RandomSource.create(displaySeed);
@@ -688,9 +710,18 @@ public class CaveVillager extends Villager implements RangedAttackMob {
         return Component.literal(name);
     }
 
+    /**
+     * Returns the display name of this entity for client-side rendering.
+     * <p>
+     * If a custom name (e.g., via a Name Tag) is assigned, it takes precedence.
+     * Otherwise, returns a cached procedurally generated name, regenerating it only
+     * if the cache is empty or if the active language or display seed has changed.
+     *
+     * @return the {@link Component} to render as the entity's display name
+     */
     @Override
     public Component getDisplayName() {
-        // Client-side renderring.
+        // Client-side rendering.
         var customName = getCustomName();
         if (customName != null) {
             return customName;
@@ -698,7 +729,7 @@ public class CaveVillager extends Villager implements RangedAttackMob {
 
         var lang = ModLanguageSupply.getLanguage();
         var displaySeed = getDisplaySeed();
-        if (displayName == null || displayLang != lang || usedDisplaySeed != displaySeed) {
+        if (displayName == null || !Objects.equals(lang, displayLang) || usedDisplaySeed != displaySeed) {
             displayName = createDisplayName(lang);
             displayLang = lang;
             usedDisplaySeed = displaySeed;

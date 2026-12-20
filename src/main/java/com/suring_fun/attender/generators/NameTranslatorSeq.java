@@ -8,12 +8,36 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
+/**
+ * Pure-Java inference engine for a lightweight, quantized character-level Seq2Seq Transformer
+ * model used to transliterate and localize English names into target languages.
+ * <p>
+ * The model reads quantized {@code int8} weights from the custom {@code TRS2} binary format
+ * (exported by {@code translator_seq.py}) and dequantizes them into {@code float} arrays upon
+ * initialization for fast zero-dependency CPU execution inside Minecraft.
+ * <p>
+ * Architecture highlights:
+ * <ul>
+ *   <li>Multi-head causal self-attention over the generated target prefix</li>
+ *   <li>Multi-head cross-attention over precomputed source character key/value projections</li>
+ *   <li>Bias-enabled Feed-Forward Network (FFN) with {@code LeakyReLU(0.1)} and ReZero-style
+ *       residual connections (without LayerNorm)</li>
+ * </ul>
+ */
 public class NameTranslatorSeq {
+
+    /**
+     * Supported target languages and their corresponding embedding indices in the {@code TRS2} model.
+     */
     public enum Lang {
+        /** English (US) — passthrough mode requiring no neural inference ({@code id = -1}). */
         EN_US(-1),
+        /** Modern Russian ({@code ru_ru}), mapped to language index {@code 0}. */
         RU_RU(0),
+        /** Pre-reform Russian orthography ({@code rpr}), mapped to language index {@code 1}. */
         RPR(1);
 
+        /** Zero-based language tensor index in the binary model, or negative for passthrough. */
         public final int id;
 
         Lang(int id) {
@@ -35,27 +59,52 @@ public class NameTranslatorSeq {
     private final int bosIdx;
     private final int eosIdx;
 
-    // Параметры модели (деквантованные во float для быстрого инференса)
-    private final float[][][][] inputKeys; // [numLangs][vocab][layers][dim]
-    private final float[][][][] inputValues; // [numLangs][vocab][layers][dim]
-    private final float[][][] inputPos; // [context][layers][dim]
+    // Dequantized model parameters (stored as float arrays for fast inference)
+    /** Source character key projections per language: {@code [numLangs][vocab][layers][dim]}. */
+    private final float[][][][] inputKeys;
+    /** Source character value projections per language: {@code [numLangs][vocab][layers][dim]}. */
+    private final float[][][][] inputValues;
+    /** Positional embeddings added to source keys and values: {@code [context][layers][dim]}. */
+    private final float[][][] inputPos;
 
-    private final float[][][] tgtEmb; // [numLangs][vocab][dim]
-    private final float[][] tgtPos; // [context][dim]
+    /** Target decoder token embeddings per language: {@code [numLangs][vocab][dim]}. */
+    private final float[][][] tgtEmb;
+    /** Target decoder positional embeddings: {@code [context][dim]}. */
+    private final float[][] tgtPos;
 
-    private final float[][][] qSelf; // [layers][dim][dim]
-    private final float[][][] kSelf; // [layers][dim][dim]
-    private final float[][][] vSelf; // [layers][dim][dim]
-    private final float[][][] qCross; // [layers][dim][dim]
+    /** Causal self-attention query projection weights: {@code [layers][dim][dim]}. */
+    private final float[][][] qSelf;
+    /** Causal self-attention key projection weights: {@code [layers][dim][dim]}. */
+    private final float[][][] kSelf;
+    /** Causal self-attention value projection weights: {@code [layers][dim][dim]}. */
+    private final float[][][] vSelf;
+    /** Cross-attention query projection weights: {@code [layers][dim][dim]}. */
+    private final float[][][] qCross;
 
-    private final float[][][] ffnW1; // [layers][dim][dim*2]
-    private final float[][] ffnB1; // [layers][dim*2]
-    private final float[][][] ffnW2; // [layers][dim*2][dim]
-    private final float[][] ffnB2; // [layers][dim]
+    /** First FFN linear layer weights: {@code [layers][dim][dim * 2]}. */
+    private final float[][][] ffnW1;
+    /** First FFN linear layer biases: {@code [layers][dim * 2]}. */
+    private final float[][] ffnB1;
+    /** Second FFN linear layer weights: {@code [layers][dim * 2][dim]}. */
+    private final float[][][] ffnW2;
+    /** Second FFN linear layer biases: {@code [layers][dim]}. */
+    private final float[][] ffnB2;
 
-    private final float[][] classifier; // [dim][vocab]
-    private final float[] classifierB; // [vocab]
+    /** Final vocabulary projection weights: {@code [dim][vocab]}. */
+    private final float[][] classifier;
+    /** Final vocabulary projection biases: {@code [vocab]}. */
+    private final float[] classifierB;
 
+    /**
+     * Loads and initializes a quantized {@code TRS2} sequence-to-sequence model from the given stream.
+     * <p>
+     * Reads the binary header (magic bytes, dimensions, quantization scale), reconstructs the
+     * character vocabulary, and dequantizes all {@code int8} weight tensors in the exact order
+     * defined by {@code TranslatorSeq._ordered_tensors()}.
+     *
+     * @param stream an input stream pointing to a valid {@code TRS2} binary model file
+     * @throws IOException if the stream cannot be read, ends prematurely, or lacks the {@code TRS2} header
+     */
     public NameTranslatorSeq(InputStream stream) throws IOException {
         try (DataInputStream in = new DataInputStream(stream)) {
             byte[] magic = new byte[4];
@@ -88,7 +137,7 @@ public class NameTranslatorSeq {
             this.bosIdx = charToIdx.getOrDefault("<BOS>", 1);
             this.eosIdx = charToIdx.getOrDefault("<EOS>", 2);
 
-            // Порядок чтения строго совпадает с _ordered_tensors() в translator_seq.py
+            // Reading order strictly matches _ordered_tensors() in translator_seq.py
             this.inputKeys = read4D(in, numLangs, vocabSize, layers, dim);
             this.inputValues = read4D(in, numLangs, vocabSize, layers, dim);
             this.inputPos = read3D(in, context, layers, dim);
@@ -111,6 +160,19 @@ public class NameTranslatorSeq {
         }
     }
 
+    /**
+     * Transliterates or localizes an English name into the specified target language using
+     * greedy autoregressive decoding.
+     * <p>
+     * If {@code targetLang} is {@link Lang#EN_US}, the input is returned directly with standard
+     * word capitalization. Otherwise, the name is lowercased, wrapped with {@code <BOS>} and
+     * {@code <EOS>} tokens, truncated to {@code context - 2} characters, and decoded token by
+     * token until {@code <EOS>} or the maximum context length is reached.
+     *
+     * @param englishName the source name in English (may contain spaces or hyphens)
+     * @param targetLang  the target language to translate into
+     * @return the capitalized localized name, or an empty string if {@code englishName} is null or empty
+     */
     public String translate(String englishName, Lang targetLang) {
         if (englishName == null || englishName.isEmpty()) {
             return "";
@@ -135,8 +197,7 @@ public class NameTranslatorSeq {
         int langId = targetLang.id;
         float attnScale = 1.0f / (float) Math.sqrt(headDim);
 
-        // Предвычисляем ключи и значения входного слова один раз для всех шагов
-        // генерации
+        // Precompute source keys and values once across all autoregressive decoding steps
         float[][][] keysIn = new float[layers][srcLen][dim];
         float[][][] valsIn = new float[layers][srcLen][dim];
         for (int l = 0; l < layers; l++) {
@@ -154,7 +215,7 @@ public class NameTranslatorSeq {
         int genLen = 1;
         StringBuilder sb = new StringBuilder();
 
-        // Пошаговая авторегрессия до токена <EOS>
+        // Step-by-step autoregressive generation until <EOS> token
         for (int step = 0; step < context - 1; step++) {
             float[][] current = new float[genLen][dim];
             for (int t = 0; t < genLen; t++) {
@@ -177,14 +238,14 @@ public class NameTranslatorSeq {
                 float[][] crossOut = multiHeadAttention(qC, keysIn[l], valsIn[l], attnScale, false);
                 addInPlace(current, crossOut);
 
-                // 3. FFN с bias и LeakyReLU(0.1) (без LayerNorm)
+                // 3. FFN with bias and LeakyReLU(0.1) (without LayerNorm)
                 float[][] hidden = matmulAddBias(current, ffnW1[l], ffnB1[l]);
                 leakyReluInPlace(hidden, 0.1f);
                 float[][] ffnOut = matmulAddBias(hidden, ffnW2[l], ffnB2[l]);
                 addInPlace(current, ffnOut);
             }
 
-            // Классифицируем только последний токен current[genLen - 1]
+            // Classify only the last generated token state: current[genLen - 1]
             float[] lastHidden = current[genLen - 1];
             int bestIdx = 0;
             float bestLogit = Float.NEGATIVE_INFINITY;
@@ -211,7 +272,19 @@ public class NameTranslatorSeq {
         return capitalizeWords(sb.toString());
     }
 
-    // ==================== МНОГОГОЛОВОЕ ВНИМАНИЕ И МАТЕМАТИКА ====================
+    // ==================== MULTI-HEAD ATTENTION & MATRIX MATH ====================
+
+    /**
+     * Computes scaled dot-product multi-head attention across {@link #heads} attention heads.
+     *
+     * @param q      query matrix of shape {@code [qLen][dim]}
+     * @param k      key matrix of shape {@code [kLen][dim]}
+     * @param v      value matrix of shape {@code [kLen][dim]}
+     * @param scale  scaling factor {@code 1 / sqrt(headDim)}
+     * @param causal if {@code true}, applies a causal mask preventing queries at index {@code i}
+     *               from attending to keys at index {@code j > i}
+     * @return attention output matrix of shape {@code [qLen][dim]}
+     */
     private float[][] multiHeadAttention(float[][] q, float[][] k, float[][] v, float scale, boolean causal) {
         int qLen = q.length;
         int kLen = k.length;
@@ -254,6 +327,13 @@ public class NameTranslatorSeq {
         return out;
     }
 
+    /**
+     * Performs dense matrix multiplication {@code out = a * b}.
+     *
+     * @param a left matrix of shape {@code [m][k]}
+     * @param b right matrix of shape {@code [k][n]}
+     * @return product matrix of shape {@code [m][n]}
+     */
     private float[][] matmul(float[][] a, float[][] b) {
         int m = a.length, k = b.length, n = b[0].length;
         float[][] out = new float[m][n];
@@ -268,6 +348,14 @@ public class NameTranslatorSeq {
         return out;
     }
 
+    /**
+     * Performs dense matrix multiplication with row-wise bias addition: {@code out = a * b + bias}.
+     *
+     * @param a    left matrix of shape {@code [m][k]}
+     * @param b    right matrix of shape {@code [k][n]}
+     * @param bias bias vector of length {@code n} added to each output row
+     * @return result matrix of shape {@code [m][n]}
+     */
     private float[][] matmulAddBias(float[][] a, float[][] b, float[] bias) {
         int m = a.length, k = b.length, n = b[0].length;
         float[][] out = new float[m][n];
@@ -283,6 +371,12 @@ public class NameTranslatorSeq {
         return out;
     }
 
+    /**
+     * Adds {@code delta} element-wise into {@code target} in place ({@code target += delta}).
+     *
+     * @param target accumulator matrix modified in place
+     * @param delta  residual matrix to add
+     */
     private void addInPlace(float[][] target, float[][] delta) {
         for (int i = 0; i < target.length; i++) {
             for (int j = 0; j < target[0].length; j++) {
@@ -291,6 +385,12 @@ public class NameTranslatorSeq {
         }
     }
 
+    /**
+     * Applies the LeakyReLU activation function in place: {@code x = (x < 0) ? x * slope : x}.
+     *
+     * @param m     matrix modified in place
+     * @param slope negative-slope multiplier (e.g., {@code 0.1f})
+     */
     private void leakyReluInPlace(float[][] m, float slope) {
         for (float[] row : m) {
             for (int i = 0; i < row.length; i++) {
@@ -300,6 +400,12 @@ public class NameTranslatorSeq {
         }
     }
 
+    /**
+     * Capitalizes the first letter of each word separated by spaces or hyphens.
+     *
+     * @param s input string
+     * @return string with title-cased word boundaries
+     */
     private static String capitalizeWords(String s) {
         if (s.isEmpty())
             return s;
@@ -316,7 +422,16 @@ public class NameTranslatorSeq {
         return new String(chars);
     }
 
-    // ==================== ЧТЕНИЕ КВАНТОВАННЫХ ВЕСОВ ====================
+    // ==================== QUANTIZED WEIGHT DESERIALIZATION ====================
+
+    /**
+     * Reads a 1D array of signed {@code int8} weights and dequantizes them using {@link #invScale}.
+     *
+     * @param in input stream positioned at the tensor data
+     * @param d0 dimension size
+     * @return dequantized {@code float[d0]} array
+     * @throws IOException if an I/O error or unexpected EOF occurs
+     */
     private float[] read1D(DataInputStream in, int d0) throws IOException {
         float[] arr = new float[d0];
         for (int i = 0; i < d0; i++)
@@ -324,6 +439,15 @@ public class NameTranslatorSeq {
         return arr;
     }
 
+    /**
+     * Reads a 2D tensor of signed {@code int8} weights and dequantizes it into {@code float[d0][d1]}.
+     *
+     * @param in input stream positioned at the tensor data
+     * @param d0 outer dimension size
+     * @param d1 inner dimension size
+     * @return dequantized 2D float array
+     * @throws IOException if an I/O error or unexpected EOF occurs
+     */
     private float[][] read2D(DataInputStream in, int d0, int d1) throws IOException {
         float[][] arr = new float[d0][d1];
         for (int i = 0; i < d0; i++)
@@ -331,6 +455,16 @@ public class NameTranslatorSeq {
         return arr;
     }
 
+    /**
+     * Reads a 3D tensor of signed {@code int8} weights and dequantizes it into {@code float[d0][d1][d2]}.
+     *
+     * @param in input stream positioned at the tensor data
+     * @param d0 first dimension size
+     * @param d1 second dimension size
+     * @param d2 third dimension size
+     * @return dequantized 3D float array
+     * @throws IOException if an I/O error or unexpected EOF occurs
+     */
     private float[][][] read3D(DataInputStream in, int d0, int d1, int d2) throws IOException {
         float[][][] arr = new float[d0][d1][d2];
         for (int i = 0; i < d0; i++)
@@ -338,6 +472,17 @@ public class NameTranslatorSeq {
         return arr;
     }
 
+    /**
+     * Reads a 4D tensor of signed {@code int8} weights and dequantizes it into {@code float[d0][d1][d2][d3]}.
+     *
+     * @param in input stream positioned at the tensor data
+     * @param d0 first dimension size
+     * @param d1 second dimension size
+     * @param d2 third dimension size
+     * @param d3 fourth dimension size
+     * @return dequantized 4D float array
+     * @throws IOException if an I/O error or unexpected EOF occurs
+     */
     private float[][][][] read4D(DataInputStream in, int d0, int d1, int d2, int d3) throws IOException {
         float[][][][] arr = new float[d0][d1][d2][d3];
         for (int i = 0; i < d0; i++)

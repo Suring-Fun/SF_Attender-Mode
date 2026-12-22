@@ -37,9 +37,9 @@ public class CaveVillagerNames {
                 "/data/sf_attender_mode/names/euro_names.json");
 
         try (InputStream modelStream = CaveVillagerNames.class
-                .getResourceAsStream("/data/sf_attender_mode/names/translator_seq_32d.bin")) {
+                .getResourceAsStream("/data/sf_attender_mode/names/translator_seq_32d_beam_to_greedy_dpo_final.bin")) {
             if (modelStream == null) {
-                throw new IOException("Missing resource: /data/sf_attender_mode/names/translator_seq_32d.bin");
+                throw new IOException("Missing resource: /data/sf_attender_mode/names/translator_seq_32d_beam_to_greedy_dpo_final.bin");
             }
             LLM_TRANSLATOR = new NameTranslatorSeq(modelStream);
         }
